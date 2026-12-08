@@ -249,6 +249,7 @@ class SportTest(unittest.TestCase):
         self.assertEqual(detect_sport("Football américain"), "Football US")
         self.assertEqual(detect_sport("Football"), "Foot")
         self.assertEqual(detect_sport("Hockey sur glace"), "Hockey")
+        self.assertEqual(detect_sport("Basket-ball WNBA"), "WNBA")
 
     def test_unknown_sport_is_not_guessed(self):
         self.assertEqual(detect_sport("Cartes à collectionner"), "Autre")

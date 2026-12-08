@@ -400,6 +400,7 @@ _FIELD_KEYS: dict[str, tuple[str, ...]] = {
 }
 
 _SPORTS = (
+    ("wnba", "WNBA"),
     ("football americain", "Football US"), ("american football", "Football US"),
     ("nfl", "Football US"), ("basket", "Basket"), ("nba", "Basket"),
     ("baseball", "Baseball"), ("mlb", "Baseball"),

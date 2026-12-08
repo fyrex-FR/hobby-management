@@ -81,7 +81,7 @@ async def _download_card_image(client: httpx.AsyncClient, url: str) -> str:
 
 
 class CardCreate(BaseModel):
-    sport: Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"] = "Basket"
+    sport: Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"] = "Basket"
     player: Optional[str] = None
     team: Optional[str] = None
     year: Optional[str] = None
@@ -122,7 +122,7 @@ class CardCreate(BaseModel):
 
 
 class CardUpdate(BaseModel):
-    sport: Optional[Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"]] = None
+    sport: Optional[Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"]] = None
     player: Optional[str] = None
     team: Optional[str] = None
     year: Optional[str] = None
@@ -289,7 +289,7 @@ async def reanalyze_card(card_id: str, user: dict = Depends(current_user)):
     if not out["result"]:
         raise HTTPException(status_code=422, detail="Gemini returned no result")
     result = out["result"]
-    if result.get("sport") not in {"Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"}:
+    if result.get("sport") not in {"Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"}:
         result["sport"] = "Basket"
     return result
 

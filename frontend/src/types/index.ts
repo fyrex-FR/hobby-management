@@ -1,7 +1,7 @@
 export type CardType = 'base' | 'insert' | 'parallel' | 'numbered' | 'auto' | 'patch' | 'auto_patch';
 export type CardStatus = 'draft' | 'collection' | 'a_vendre' | 'reserve' | 'vendu';
-export type Sport = 'Basket' | 'Foot' | 'Baseball' | 'Football US' | 'Hockey' | 'Autre';
-export const SPORTS: Sport[] = ['Basket', 'Foot', 'Baseball', 'Football US', 'Hockey', 'Autre'];
+export type Sport = 'Basket' | 'Foot' | 'Baseball' | 'Football US' | 'Hockey' | 'WNBA' | 'Autre';
+export const SPORTS: Sport[] = ['Basket', 'Foot', 'Baseball', 'Football US', 'Hockey', 'WNBA', 'Autre'];
 export type GradingCompany = 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'HGA';
 export type GradingStatus = 'submitted' | 'received' | 'graded' | 'returned';
 

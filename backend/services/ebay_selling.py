@@ -543,6 +543,7 @@ EBAY_SPORTS = {
     "Baseball": ("Baseball", "Major League Baseball (MLB)"),
     "Football US": ("Football américain", "National Football League (NFL)"),
     "Hockey": ("Hockey sur glace", "National Hockey League (NHL)"),
+    "WNBA": ("Basket-ball", "Women's National Basketball Association (WNBA)"),
 }
 
 

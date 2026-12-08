@@ -133,7 +133,7 @@ const PREFILL_FIELDS = [
   ["player", "Joueur"], ["team", "Équipe"], ["year", "Année"], ["brand", "Marque"],
   ["set_name", "Set"], ["card_number", "Numéro"], ["parallel_name", "Parallèle"], ["numbered", "Tirage"],
 ];
-const SPORTS = ["Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"];
+const SPORTS = ["Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"];
 
 function renderPrefill() {
   const data = state.analysis?.prefill;

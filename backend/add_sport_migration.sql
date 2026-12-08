@@ -4,4 +4,4 @@ UPDATE cards SET sport = 'Basket' WHERE sport IS NULL;
 
 ALTER TABLE cards DROP CONSTRAINT IF EXISTS cards_sport_check;
 ALTER TABLE cards ADD CONSTRAINT cards_sport_check
-  CHECK (sport IN ('Basket', 'Foot', 'Baseball', 'Football US', 'Hockey', 'Autre'));
+  CHECK (sport IN ('Basket', 'Foot', 'Baseball', 'Football US', 'Hockey', 'WNBA', 'Autre'));

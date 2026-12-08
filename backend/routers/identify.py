@@ -6,7 +6,7 @@ from .auth import current_user
 from services.gemini import identify_gemini
 
 router = APIRouter()
-SPORTS = {"Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"}
+SPORTS = {"Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"}
 
 
 class IdentifyRequest(BaseModel):

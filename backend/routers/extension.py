@@ -28,7 +28,7 @@ router = APIRouter(prefix="/extension", tags=["extension"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 PAIRING_TTL_MINUTES = int(os.environ.get("EXTENSION_PAIRING_TTL_MINUTES", "10"))
 TOKEN_TTL_DAYS = int(os.environ.get("EXTENSION_TOKEN_TTL_DAYS", "90"))
-SPORTS = {"Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"}
+SPORTS = {"Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"}
 
 
 def _hash(value: str) -> str:
@@ -291,7 +291,7 @@ class ExtensionCardCreate(BaseModel):
     source_url: str
     image_url: str
     displayed_price: Optional[float] = Field(default=None, ge=0)
-    sport: Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "Autre"] = "Autre"
+    sport: Literal["Basket", "Foot", "Baseball", "Football US", "Hockey", "WNBA", "Autre"] = "Autre"
     player: Optional[str] = Field(default=None, max_length=120)
     team: Optional[str] = Field(default=None, max_length=120)
     year: Optional[str] = Field(default=None, max_length=20)
