@@ -32,6 +32,13 @@
         // Pages publiques (partage, stand) : pas de proposition d'installer une app qui demande un compte.
         if (/^\/(share|salon)\//.test(location.pathname)) {
           document.querySelector('link[rel="manifest"]').remove();
+        } else if (/^\/soir\/?$/.test(location.pathname)) {
+          // « Vinted 19 h » : troisième app installable, avec ses couleurs (src/soir/soir.css).
+          document.documentElement.dataset.app = 'soir';
+          document.title = 'Vinted 19 h';
+          document.querySelector('link[rel="manifest"]').setAttribute('href', '/soir.webmanifest');
+          document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/soir-apple-touch-icon.png');
+          document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Vinted 19 h');
         } else if (location.hash.indexOf('#/scan') === 0) {
           document.querySelector('link[rel="manifest"]').setAttribute('href', '/manifest.webmanifest');
           document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', '/apple-touch-icon.png');
@@ -46,7 +53,9 @@
         try { pref = localStorage.getItem('cv-theme') || 'system'; } catch (e) {}
         var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#09090B' : '#FAFAFA');
+        var soir = document.documentElement.dataset.app === 'soir';
+        if (soir) document.documentElement.dataset.theme = 'dark';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', soir ? '#072A30' : dark ? '#09090B' : '#FAFAFA');
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

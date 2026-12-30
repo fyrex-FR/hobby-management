@@ -21,6 +21,8 @@ function resolve(pref: ThemePreference): 'light' | 'dark' {
 
 /** Applique le thème sur <html> (le premier rendu est fait par le script inline d'index.html). */
 function apply(pref: ThemePreference) {
+  // La page /soir garde ses propres couleurs.
+  if (document.documentElement.dataset.app === 'soir') return;
   const theme = resolve(pref);
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#09090B' : '#FAFAFA');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
-import { isPublishable, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type AutoStatus } from './vintedAuto';
-import { vintedText } from './vintedDraft';
+import { vintedText } from '../lib/vintedDraft';
+import { filterCards, listingUrl, macOnline, nextRoom, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
 
 const item = (n: number, status: AutoStatus = 'queued', claimed_at: string | null = null): AutoItem =>
   ({ id: `i${n}`, card_id: `c${n}`, status, position: n, vinted_url: null, error: null, claimed_at, finished_at: null, created_at: '' });
@@ -25,12 +25,23 @@ describe('Vinted du soir', () => {
     expect(planEvenings(queue([item(1)], [item(2, 'published', '2026-12-30T18:00:00Z')], 1), new Date('2026-12-30T18:30:00Z'))[0].label).toBe('Demain');
   });
 
-  it('ne propose que des cartes publiables', () => {
-    const card = { status: 'a_vendre', image_front_url: 'x', price: 2, vinted_price: null, vinted_url: null } as Card;
-    expect(isPublishable(card)).toBe(true);
-    for (const bad of [{ price: null }, { image_front_url: null }, { vinted_url: 'u' }, { status: 'reserve' }]) {
-      expect(isPublishable({ ...card, ...bad } as Card)).toBe(false);
-    }
+  it('dit combien de places restent, et pour quel soir', () => {
+    const noon = new Date('2026-12-30T12:00:00Z');
+    const n = (k: number) => queue(Array.from({ length: k }, (_, i) => item(i)));
+    expect(nextRoom(n(0), noon)).toEqual({ label: 'ce soir', count: 10 });
+    expect(nextRoom(n(7), noon)).toEqual({ label: 'ce soir', count: 3 });
+    expect(nextRoom(n(10), noon)).toEqual({ label: 'demain', count: 10 });
+    expect(nextRoom(n(14), noon)).toEqual({ label: 'demain', count: 6 });
+    expect(nextRoom(queue([], [item(1, 'published', '2026-12-30T18:00:00Z')]), new Date('2026-12-30T18:30:00Z'))).toEqual({ label: 'ce soir', count: 9 });
+  });
+
+  it('cherche sans accents et trie', () => {
+    const c = (id: string, player: string, price: number, publishable = true) =>
+      ({ id, player, price, publishable, created_at: id, team: null, year: '2024-25', set_name: 'Mosaic', variant: null, numbered: null }) as SoirCard;
+    const cards = [c('1', 'Luka Dončić', 5), c('2', 'Jamal Shead', 2), c('3', 'Luka Garza', 9, false)];
+    expect(filterCards(cards, 'doncic mosaic', 'recent').map((x) => x.id)).toEqual(['1']);
+    expect(filterCards(cards, '', 'low').map((x) => x.id)).toEqual(['2', '1']);
+    expect(filterCards(cards, 'luka', 'high').map((x) => x.id)).toEqual(['1']);
   });
 
   it('reconnaît un lien d’annonce', () => {

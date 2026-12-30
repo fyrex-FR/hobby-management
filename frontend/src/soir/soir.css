@@ -1,0 +1,64 @@
+/* « Vinted 19 h » : la nuit tombe, une fenêtre s'allume par carte choisie. */
+html[data-app='soir'] {
+  --bg-primary: #072A30; --bg-secondary: #0A3239; --bg-card: #0C3840; --bg-elevated: #124650; --bg-hover: #195661; --bg-popover: #0F3F48;
+  --text-primary: #F1F8F6; --text-secondary: #B9D3D1; --text-muted: #93B6B5; --price: #F1F8F6;
+  --accent: #FFC24B; --accent-light: #FFD27D; --accent-strong: #FFC24B; --accent-strong-hover: #FFCD6B; --accent-text: #FFD27D; --on-accent: #2B1B00;
+  --accent-dim: rgb(255 194 75 / 0.14); --accent-glow: rgb(255 194 75 / 0.25);
+  --border: rgb(185 211 209 / 0.14); --border-strong: rgb(185 211 209 / 0.28); --border-accent: rgb(255 194 75 / 0.5);
+  background: var(--bg-primary);
+}
+html[data-app='soir'] body { font-family: ui-rounded, 'SF Pro Rounded', 'Geist', system-ui, sans-serif; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+
+.soir { height: 100dvh; display: flex; flex-direction: column; background: var(--bg-primary); color: var(--text-primary); }
+.soir button { touch-action: manipulation; }
+.soir-col { width: 100%; max-width: 640px; margin-inline: auto; padding-inline: 14px; }
+
+.soir-top { flex: none; padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: 12px; background: var(--bg-primary); }
+.soir-title { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.soir-sub { margin-top: 3px; font-size: 14px; color: var(--text-secondary); }
+
+.soir-switch { flex: none; height: 44px; display: flex; align-items: center; }
+.soir-switch > span { position: relative; width: 58px; height: 34px; border-radius: 17px; background: var(--bg-hover); transition: background-color 160ms; }
+.soir-switch > span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 13px; background: #fff; transition: transform 160ms; }
+.soir-switch[aria-checked='true'] > span { background: var(--accent); }
+.soir-switch[aria-checked='true'] > span::after { transform: translateX(24px); }
+
+/* Les fenêtres du soir */
+.soir-windows { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; width: 100%; margin-top: 12px; }
+.soir-window { position: relative; aspect-ratio: 3 / 4.2; border-radius: 5px; overflow: hidden; background: var(--bg-elevated); }
+.soir-window img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.4); }
+.soir-window[data-lit='true'] { box-shadow: 0 0 0 2px var(--accent); }
+.soir-window[data-state='published'] { box-shadow: 0 0 0 2px #5FD3A4; }
+.soir-window[data-state='check'] { box-shadow: 0 0 0 2px #FF8A73; }
+.soir[data-paused='true'] .soir-window[data-state='queued'] { box-shadow: 0 0 0 2px var(--text-muted); }
+
+.soir-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.soir-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; padding-block: 4px 20px; }
+@media (min-width: 560px) { .soir-grid { grid-template-columns: repeat(4, 1fr); } }
+
+.soir-card { min-width: 0; }
+.soir-pick { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 9px; overflow: hidden; background: var(--bg-elevated); }
+/* Zoom léger : le présentoir prend beaucoup de place autour de la carte. */
+.soir-pick img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.24); }
+.soir-pick[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--bg-primary), 0 0 0 6px var(--accent); transform: scale(0.95); }
+.soir-pick { transition: transform 140ms, box-shadow 140ms; }
+.soir-rank { position: absolute; right: 6px; bottom: 6px; min-width: 30px; height: 30px; padding-inline: 9px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; background: var(--accent); color: var(--on-accent); font-variant-numeric: tabular-nums; }
+.soir-info { display: block; width: 100%; min-height: 46px; padding: 5px 2px 6px; text-align: left; }
+.soir-info b { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 15px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.soir-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.soir-info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.25; color: var(--text-secondary); }
+
+.soir-bar { flex: none; border-top: 1px solid var(--border); background: var(--bg-secondary); padding-block: 9px calc(env(safe-area-inset-bottom) + 9px); }
+.soir-field { height: 48px; border-radius: 14px; border: 0; background: var(--bg-elevated); color: var(--text-primary); font-size: 16px; outline-offset: 2px; }
+.soir-field::placeholder { color: var(--text-muted); }
+.soir-go { height: 48px; border-radius: 14px; padding-inline: 16px; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 700; white-space: nowrap; }
+.soir-go:disabled { background: var(--bg-elevated); color: var(--text-muted); }
+.soir-alert { display: flex; gap: 10px; width: 100%; margin-top: 12px; padding: 11px 13px; border-radius: 12px; font-size: 14px; line-height: 1.35; text-align: left; background: #5B2A25; color: #FFE1DA; }
+.soir-row { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.soir-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.soir-icon:disabled { opacity: 0.3; }
+.soir-big { height: 50px; border-radius: 14px; flex: 1; font-size: 16px; font-weight: 700; background: var(--bg-elevated); color: var(--text-primary); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.soir-big[data-main='true'] { background: var(--accent); color: var(--on-accent); }
+.soir button:focus-visible, .soir-big:focus-visible, .soir-icon:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* Les messages passent au-dessus de la barre du bas. */
+@media (prefers-reduced-motion: reduce) { .soir *, .soir *::after { transition: none !important; } }

@@ -1,19 +1,24 @@
-"""Publication Vinted du soir.
+"""Publication Vinted du soir (page /soir, réservée à Xavier).
 
 L'app autorise des cartes (file), l'extension Scout du Mac vient les chercher
 une par une à partir de 19 h. Le plafond du jour, l'heure et l'espacement sont
 appliqués en base (fonction `vinted_auto_claim`), pas dans l'extension.
 """
+import asyncio
+import io
 from datetime import timedelta
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, field_validator
 
 from services.vinted_draft import build_draft, listing_price
 from . import extension
-from .auth import current_user
+from .admin import require_admin
+from .upload import R2_PUBLIC_URL
 from .extension import VINTED_QUEUE_FIELDS, _iso, _now, canonical_vinted_url, current_extension_user
 
 router = APIRouter(tags=["vinted-auto"])
@@ -39,7 +44,7 @@ async def _save_settings(user_id: str, changes: dict) -> dict:
 
 
 @router.get("/vinted-auto")
-async def get_queue(user: dict = Depends(current_user)):
+async def get_queue(user: dict = Depends(require_admin)):
     fields = "id,card_id,status,position,vinted_url,error,claimed_at,finished_at,created_at"
     active = await extension._rest("GET", "vinted_auto_items", params={
         "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": fields, "order": "position.asc,created_at.asc"})
@@ -48,12 +53,61 @@ async def get_queue(user: dict = Depends(current_user)):
     return {"settings": await _settings(user["sub"]), "items": active or [], "published": published or []}
 
 
+@router.get("/vinted-auto/cards")
+async def get_cards(user: dict = Depends(require_admin)):
+    """Cartes à vendre publiables, plus celles déjà passées par la file, avec le texte exact de l'annonce."""
+    mine = {"user_id": f"eq.{user['sub']}", "select": VINTED_QUEUE_FIELDS + ",vinted_url"}
+    cards = await extension._rest("GET", "cards", params={
+        **mine, "status": "eq.a_vendre", "vinted_url": "is.null", "image_front_url": "not.is.null",
+        "order": "created_at.desc", "limit": "1000"}) or []
+    cards = [c for c in cards if (listing_price(c) or 0) > 0]
+    known = {c["id"] for c in cards}
+    items = await extension._rest("GET", "vinted_auto_items", params={
+        "user_id": f"eq.{user['sub']}", "select": "card_id", "order": "created_at.desc", "limit": "200"}) or []
+    missing = [i for i in dict.fromkeys(r["card_id"] for r in items) if i not in known]
+    if missing:
+        cards += await extension._rest("GET", "cards", params={**mine, "id": f"in.({','.join(missing)})"}) or []
+    return [{
+        "id": c["id"], "player": c.get("player"), "team": c.get("team"), "year": c.get("year"),
+        "set_name": c.get("set_name") or c.get("brand"), "numbered": c.get("numbered"),
+        "variant": " ".join(v for v in (c.get("insert_name"), c.get("parallel_name") if c.get("parallel_name") != "Base" else None) if v) or None,
+        "front": c.get("image_front_url"), "back": c.get("image_back_url"), "created_at": c.get("created_at"),
+        "price": listing_price(c), "title": draft["title"], "description": draft["description"],
+        "publishable": c["id"] in known,
+    } for c in cards for draft in [build_draft(c)]]
+
+
+def _shrink(data: bytes) -> bytes:
+    image = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    image.thumbnail((480, 640))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=76, optimize=True)
+    return out.getvalue()
+
+
+PHOTO_PATH = r"^[0-9a-f-]{36}/(?:imports/[0-9a-f-]{36}/)?[\w-]+\.(?:jpe?g|png|webp)$"
+
+
+@router.get("/vinted-auto/thumb/{path:path}")
+async def thumb(path: str = Path(pattern=PHOTO_PATH)):
+    """Miniature d'une photo de carte (l'original pèse environ 300 Ko, déjà public sur R2)."""
+    async with httpx.AsyncClient(timeout=20) as client:
+        resp = await client.get(f"{R2_PUBLIC_URL.rstrip('/')}/{path}")
+    if resp.status_code != 200 or len(resp.content) > 15_000_000:
+        raise HTTPException(status_code=404, detail="Photo introuvable")
+    try:
+        small = await asyncio.to_thread(_shrink, resp.content)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(status_code=404, detail="Photo illisible")
+    return Response(small, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
 class QueueAdd(BaseModel):
     card_ids: list[UUID] = Field(min_length=1, max_length=200)
 
 
 @router.post("/vinted-auto/items", status_code=201)
-async def add_items(body: QueueAdd, user: dict = Depends(current_user)):
+async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
     ids = list(dict.fromkeys(str(i) for i in body.card_ids))
     wanted = f"in.({','.join(ids)})"
     cards = await extension._rest("GET", "cards", params={
@@ -72,7 +126,7 @@ async def add_items(body: QueueAdd, user: dict = Depends(current_user)):
 
 
 @router.delete("/vinted-auto/items/{item_id}", status_code=204)
-async def remove_item(item_id: UUID, user: dict = Depends(current_user)):
+async def remove_item(item_id: UUID, user: dict = Depends(require_admin)):
     await extension._rest("DELETE", "vinted_auto_items", params={
         "id": f"eq.{item_id}", "user_id": f"eq.{user['sub']}", "status": "in.(queued,check,failed)"})
 
@@ -82,7 +136,7 @@ class ItemUpdate(BaseModel):
 
 
 @router.patch("/vinted-auto/items/{item_id}")
-async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(current_user)):
+async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(require_admin)):
     mine = {"user_id": f"eq.{user['sub']}"}
     if body.action == "first":
         head = await extension._rest("GET", "vinted_auto_items", params={
@@ -103,7 +157,7 @@ class SettingsUpdate(BaseModel):
 
 
 @router.put("/vinted-auto/settings")
-async def update_settings(body: SettingsUpdate, user: dict = Depends(current_user)):
+async def update_settings(body: SettingsUpdate, user: dict = Depends(require_admin)):
     changes = body.model_dump(exclude_none=True)
     if body.enabled is not None:
         changes["paused_reason"] = None

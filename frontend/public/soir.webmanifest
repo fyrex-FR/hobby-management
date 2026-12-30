@@ -1,0 +1,30 @@
+{
+  "id": "/soir",
+  "name": "Vinted 19 h",
+  "short_name": "Vinted 19 h",
+  "description": "Les cartes qui partent sur Vinted ce soir",
+  "start_url": "/soir",
+  "scope": "/soir",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#072A30",
+  "theme_color": "#072A30",
+  "icons": [
+    {
+      "src": "/soir-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/soir-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/soir-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

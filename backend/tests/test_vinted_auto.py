@@ -59,7 +59,7 @@ class VintedAutoTest(unittest.TestCase):
         app = FastAPI()
         app.include_router(vinted_auto.router, prefix="/api")
         app.dependency_overrides[extension.current_extension_user] = lambda: {"sub": USER}
-        app.dependency_overrides[vinted_auto.current_user] = lambda: {"sub": USER}
+        app.dependency_overrides[vinted_auto.require_admin] = lambda: {"sub": USER}
         self.http = TestClient(app)
 
     def _publishing(self):
@@ -77,6 +77,31 @@ class VintedAutoTest(unittest.TestCase):
         queue = self.http.get("/api/vinted-auto").json()
         self.assertEqual([i["card_id"] for i in queue["items"]], [C1])
         self.assertFalse(queue["settings"]["enabled"])
+
+    def test_cards_ready_plus_already_queued(self):
+        self.db["vinted_auto_items"] = [{"user_id": USER, "card_id": C3, "status": "published"}]
+        cards = {c["id"]: c for c in self.http.get("/api/vinted-auto/cards").json()}
+        self.assertEqual({i: c["publishable"] for i, c in cards.items()}, {C1: True, C3: False})
+        self.assertEqual((cards[C1]["title"], cards[C1]["price"]), ("A", 5))
+
+    def test_thumbnail_is_small(self):
+        import io
+        from PIL import Image
+        big = io.BytesIO()
+        Image.effect_noise((1050, 1400), 40).convert("RGB").save(big, "JPEG", quality=90)
+        small = Image.open(io.BytesIO(vinted_auto._shrink(big.getvalue())))
+        self.assertEqual(small.size, (480, 640))
+        for ok in (f"{C1}/{C2}_front.jpg", f"{C1}/imports/{C2}/{C3}_back.jpg"):
+            self.assertRegex(ok, vinted_auto.PHOTO_PATH)
+        for bad in (f"{C1}/x.svg", "pas-un-id/x.jpg", f"{C1}/autre/x.jpg", f"{C1}/imports/{C2}/..%2Fx.jpg"):
+            self.assertEqual(self.http.get(f"/api/vinted-auto/thumb/{bad}").status_code, 422)
+
+    def test_only_xavier(self):
+        from routers import admin
+        app = FastAPI()
+        app.include_router(vinted_auto.router, prefix="/api")
+        app.dependency_overrides[admin.current_user] = lambda: {"sub": "x", "email": "autre@example.com"}
+        self.assertEqual(TestClient(app).get("/api/vinted-auto").status_code, 403)
 
     def test_never_more_than_ten_a_day(self):
         self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 11}).status_code, 422)
