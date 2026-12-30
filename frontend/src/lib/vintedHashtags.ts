@@ -70,11 +70,5 @@ export function addVintedHashtags(description: string, fields: VintedHashtagFiel
   const hashtags = buildVintedHashtags(fields);
   if (hashtags.length === 0) return description;
 
-  return [
-    '🔎 Explorez ma collection via les hashtags ci-dessous pour découvrir d’autres cartes similaires :',
-    '',
-    ...hashtags,
-    '',
-    description,
-  ].join('\n');
+  return [description, '', 'Mes autres cartes :', hashtags.join(' ')].join('\n');
 }

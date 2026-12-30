@@ -24,12 +24,11 @@ describe('Vinted hashtags', () => {
       .toEqual(['#fyrex_magic']);
   });
 
-  it('place le bloc de navigation avant la description', () => {
+  it('place les hashtags après la description', () => {
     expect(addVintedHashtags('Carte protégée.', {
       player: 'Derrick Rose', team: 'Chicago Bulls', series: 'Donruss Optic',
     })).toBe(
-      '🔎 Explorez ma collection via les hashtags ci-dessous pour découvrir d’autres cartes similaires :\n\n' +
-      '#fyrex_derrickrose\n#fyrex_bulls\n#fyrex_donrussoptic\n\nCarte protégée.',
+      'Carte protégée.\n\nMes autres cartes :\n#fyrex_derrickrose #fyrex_bulls #fyrex_donrussoptic',
     );
   });
 });

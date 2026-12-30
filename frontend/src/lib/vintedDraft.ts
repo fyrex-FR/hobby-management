@@ -31,32 +31,51 @@ async function toBase64(url: string): Promise<string | null> {
   }
 }
 
-export async function buildVintedDraft(card: Card): Promise<VintedDraft> {
-  const title = [
-    card.player, card.year, card.brand, card.set_name, card.insert_name,
-    card.parallel_name && card.parallel_name !== 'Base' ? card.parallel_name : null,
-    card.numbered,
-  ].filter(Boolean).join(' ');
+/** « Panini Mosaic » ; le set contient parfois déjà la marque (« Topps Chrome »). */
+function productName(card: Card): string {
+  const brand = (card.brand ?? '').trim();
+  const set = (card.set_name ?? '').trim();
+  if (brand && set.toLowerCase().startsWith(brand.toLowerCase())) {
+    const rest = set.slice(brand.length).trim();
+    // « Topps Topps Chrome » en base : une seule fois la marque.
+    return rest.toLowerCase().startsWith(brand.toLowerCase()) ? rest : set;
+  }
+  return [brand, set].filter(Boolean).join(' ');
+}
 
+/** Titre et description d'une annonce. Mêmes règles que `backend/services/vinted_draft.py`. */
+export function vintedText(card: Card): { title: string; description: string } {
+  const parallel = card.parallel_name && card.parallel_name !== 'Base' ? card.parallel_name : null;
+  const product = productName(card);
+  const team = card.team && !card.team.toUpperCase().startsWith('NIL') ? card.team : null;
+  const number = (card.card_number ?? '').trim().replace(/^(?:no\.?\s+|n°\s*|#\s*)/i, '');
+  const lines = [
+    [card.player, team].filter(Boolean).join(', '),
+    [product, card.year].filter(Boolean).join(' '),
+    card.insert_name ? `Insert : ${card.insert_name}` : null,
+    parallel ? `Version : ${parallel}` : null,
+    number ? `Carte #${number}` : null,
+    card.numbered ? `Numérotée ${card.numbered}` : null,
+    card.is_rookie ? 'Rookie card' : null,
+    card.grading_company && card.grading_grade ? `Gradée ${card.grading_company} ${card.grading_grade}` : null,
+    card.condition_notes ? `État : ${card.condition_notes}` : null,
+  ];
+  return {
+    title: [card.player, card.year, product, card.insert_name, parallel, card.numbered].filter(Boolean).join(' '),
+    description: addVintedHashtags(lines.filter(Boolean).join('\n'), {
+      player: card.player, team: card.team, series: card.set_name || card.brand,
+    }),
+  };
+}
+
+export async function buildVintedDraft(card: Card): Promise<VintedDraft> {
   const sourcePhotos = (await Promise.all(
     [card.image_front_url, card.image_back_url].filter(Boolean).map((url) => toBase64(url!)),
   )).filter(Boolean) as string[];
   const photos = await prepareVintedPhotos(sourcePhotos, card.numbered);
-  const baseDescription = [
-    card.brand && card.set_name ? `${card.brand} ${card.set_name}` : null,
-    card.insert_name ? `Insert : ${card.insert_name}` : null,
-    card.parallel_name ? `Parallel : ${card.parallel_name}` : null,
-    card.card_number ? `Carte ${card.card_number}` : null,
-    card.numbered ? `Numérotée ${card.numbered}` : null,
-    card.condition_notes ? `État : ${card.condition_notes}` : 'Excellent état, jamais joué',
-  ].filter(Boolean).join('\n');
-
   return {
     cardId: card.id,
-    title,
-    description: addVintedHashtags(baseDescription, {
-      player: card.player, team: card.team, series: card.set_name || card.brand,
-    }),
+    ...vintedText(card),
     price: card.vinted_price ?? card.price ?? 0,
     brand: card.brand ?? '',
     photos,

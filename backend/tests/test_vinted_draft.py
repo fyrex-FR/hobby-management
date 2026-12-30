@@ -23,11 +23,10 @@ class VintedDraftTest(unittest.TestCase):
         self.assertEqual(build_hashtags(team="Paris Saint-Germain"), ["#fyrex_parissaintgermain"])
         self.assertEqual(build_hashtags("Magic", "Orlando Magic"), ["#fyrex_magic"])
 
-    def test_bloc_avant_description(self):
+    def test_bloc_apres_description(self):
         self.assertEqual(
             add_hashtags("Carte protégée.", "Derrick Rose", "Chicago Bulls", "Donruss Optic"),
-            "🔎 Explorez ma collection via les hashtags ci-dessous pour découvrir d’autres cartes similaires :\n\n"
-            "#fyrex_derrickrose\n#fyrex_bulls\n#fyrex_donrussoptic\n\nCarte protégée.",
+            "Carte protégée.\n\nMes autres cartes :\n#fyrex_derrickrose #fyrex_bulls #fyrex_donrussoptic",
         )
 
     def test_draft(self):
@@ -38,10 +37,21 @@ class VintedDraftTest(unittest.TestCase):
         })
         self.assertEqual(draft["title"], "Victor Wembanyama 2023-24 Panini Prizm Silver /99")
         self.assertEqual(draft["price"], 40)
-        self.assertTrue(draft["description"].endswith(
-            "Panini Prizm\nParallel : Silver\nCarte 136\nNumérotée /99\nExcellent état, jamais joué"))
-        self.assertIn("#fyrex_spurs", draft["description"])
+        self.assertEqual(draft["description"],
+            "Victor Wembanyama, San Antonio Spurs\nPanini Prizm 2023-24\nVersion : Silver\nCarte #136\nNumérotée /99\n\n"
+            "Mes autres cartes :\n#fyrex_victorwembanyama #fyrex_spurs #fyrex_prizm")
         self.assertEqual(build_draft({"player": "X", "parallel_name": "Base", "vinted_price": 3})["title"], "X")
+
+    def test_marque_en_double_nil_et_note(self):
+        draft = build_draft({
+            "player": "JT Toppin", "team": "NIL Men", "year": "2025-26", "brand": "Topps",
+            "set_name": "Topps Topps Chrome", "card_number": "No. AE-JTT", "is_rookie": True,
+            "grading_company": "PSA", "grading_grade": "10", "price": 5,
+        })
+        self.assertEqual(draft["title"], "JT Toppin 2025-26 Topps Chrome")
+        self.assertTrue(draft["description"].startswith(
+            "JT Toppin\nTopps Chrome 2025-26\nCarte #AE-JTT\nRookie card\nGradée PSA 10\n\n"))
+        self.assertEqual(build_draft({"player": "A", "brand": "Topps", "set_name": "Topps Chrome"})["title"], "A Topps Chrome")
 
     def test_ebay_sold_query(self):
         self.assertEqual(

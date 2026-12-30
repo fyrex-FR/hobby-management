@@ -42,7 +42,7 @@ NBA_TEAM_SLUGS = {
     "washington wizards": "wizards",
 }
 
-HASHTAG_INTRO = "🔎 Explorez ma collection via les hashtags ci-dessous pour découvrir d’autres cartes similaires :"
+HASHTAG_INTRO = "Mes autres cartes :"
 
 
 def _strip_accents(value: str) -> str:
@@ -67,7 +67,7 @@ def add_hashtags(description: str, player=None, team=None, series=None) -> str:
     tags = build_hashtags(player, team, series)
     if not tags:
         return description
-    return "\n".join([HASHTAG_INTRO, "", *tags, "", description])
+    return "\n".join([description, "", HASHTAG_INTRO, " ".join(tags)])
 
 
 def listing_price(card: dict) -> Optional[float]:
@@ -77,27 +77,48 @@ def listing_price(card: dict) -> Optional[float]:
     return float(value) if value is not None else None
 
 
+def _product(card: dict) -> str:
+    """« Panini Mosaic » ; le set contient parfois déjà la marque (« Topps Chrome »)."""
+    brand, set_name = (card.get("brand") or "").strip(), (card.get("set_name") or "").strip()
+    if brand and set_name.lower().startswith(brand.lower()):
+        rest = set_name[len(brand):].strip()
+        # « Topps Topps Chrome » en base : une seule fois la marque.
+        return rest if rest.lower().startswith(brand.lower()) else set_name
+    return " ".join(v for v in (brand, set_name) if v)
+
+
+def _card_number(value: Optional[str]) -> str:
+    number = re.sub(r"^(?:no\.?\s+|n°\s*|#\s*)", "", (value or "").strip(), flags=re.I)
+    return f"#{number}" if number else ""
+
+
 def build_draft(card: dict) -> dict:
     parallel = card.get("parallel_name")
+    if parallel == "Base":
+        parallel = None
+    product = _product(card)
     title = " ".join(str(v) for v in (
-        card.get("player"), card.get("year"), card.get("brand"), card.get("set_name"), card.get("insert_name"),
-        parallel if parallel and parallel != "Base" else None,
-        card.get("numbered"),
+        card.get("player"), card.get("year"), product, card.get("insert_name"), parallel, card.get("numbered"),
     ) if v)
-    brand, set_name = card.get("brand"), card.get("set_name")
+    team = card.get("team")
+    if team and team.upper().startswith("NIL"):
+        team = None
     lines = [
-        f"{brand} {set_name}" if brand and set_name else None,
+        ", ".join(v for v in (card.get("player"), team) if v),
+        " ".join(v for v in (product, card.get("year")) if v),
         f"Insert : {card['insert_name']}" if card.get("insert_name") else None,
-        f"Parallel : {parallel}" if parallel else None,
-        f"Carte {card['card_number']}" if card.get("card_number") else None,
+        f"Version : {parallel}" if parallel else None,
+        f"Carte {_card_number(card['card_number'])}" if card.get("card_number") else None,
         f"Numérotée {card['numbered']}" if card.get("numbered") else None,
-        f"État : {card['condition_notes']}" if card.get("condition_notes") else "Excellent état, jamais joué",
+        "Rookie card" if card.get("is_rookie") else None,
+        f"Gradée {card['grading_company']} {card['grading_grade']}" if card.get("grading_company") and card.get("grading_grade") else None,
+        f"État : {card['condition_notes']}" if card.get("condition_notes") else None,
     ]
     description = add_hashtags(
         "\n".join(l for l in lines if l),
-        player=card.get("player"), team=card.get("team"), series=set_name or brand,
+        player=card.get("player"), team=card.get("team"), series=card.get("set_name") or card.get("brand"),
     )
-    return {"title": title, "description": description, "price": listing_price(card) or 0, "brand": brand or ""}
+    return {"title": title, "description": description, "price": listing_price(card) or 0, "brand": card.get("brand") or ""}
 
 
 def ebay_sold_query(card: dict) -> str:
