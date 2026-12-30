@@ -28,6 +28,7 @@ import {
   Menu,
   Puzzle,
   CheckCircle2,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from './hooks/useAuth';
 import { isStandalone } from './lib/scanHistory';
@@ -36,6 +37,7 @@ import { useAppStore, viewFromHash } from './stores/appStore';
 import type { ActiveView } from './stores/appStore';
 import { useCards } from './hooks/useCards';
 import { useRequests } from './hooks/useRequests';
+import { useVintedAuto } from './hooks/useVintedAuto';
 import { useImpersonateStore } from './stores/impersonateStore';
 import { apiFetch } from './api/client';
 import { EbayView } from './components/views/EbayView';
@@ -56,6 +58,7 @@ import { RequestsView } from './components/views/RequestsView';
 import { ShareView } from './components/views/ShareView';
 import { PricingAutoView } from './components/views/PricingAutoView';
 import { SalonView } from './components/views/SalonView';
+import { VintedAutoView } from './components/views/VintedAutoView';
 import { SalonPublic } from './components/views/SalonPublic';
 import { ShareModal } from './components/shared/ShareModal';
 import { ResetPasswordView } from './components/views/ResetPasswordView';
@@ -153,12 +156,15 @@ const VIEW_TITLES: Partial<Record<ActiveView, string>> = {
   migration: 'Migration R2',
   pricing_auto: 'Pricing auto',
   salon: 'Salon',
+  vinted: 'Vinted du soir',
 };
 
 /** Items de navigation, partagés entre la sidebar desktop et le menu mobile. */
 function useNavItems(isAdmin: boolean) {
   const { data: cards = [] } = useCards();
   const { data: shareRequests = [] } = useRequests();
+  const { data: vinted } = useVintedAuto(isAdmin);
+  const vintedAlerts = vinted?.items.filter((i) => i.status === 'check' || i.status === 'failed').length;
   const draftCount = cards.filter((c) => c.status === 'draft').length;
   const newRequests = shareRequests.filter((r) => r.status === 'new').length;
 
@@ -170,7 +176,7 @@ function useNavItems(isAdmin: boolean) {
     { id: 'sales', label: 'Ventes', icon: TrendingUp },
     { id: 'requests', label: 'Demandes', icon: Inbox, badge: newRequests },
     ...(draftCount > 0 ? [{ id: 'review' as const, label: 'Brouillons', icon: FileClock, badge: draftCount }] : []),
-    ...(isAdmin ? [{ id: 'salon' as const, label: 'Salon', icon: Store }] : []),
+    ...(isAdmin ? [{ id: 'vinted' as const, label: 'Vinted du soir', icon: Moon, badge: vintedAlerts }, { id: 'salon' as const, label: 'Salon', icon: Store }] : []),
   ];
   const tools: NavItem[] = [
     { id: 'players', label: 'Joueurs', icon: Users },
@@ -688,6 +694,7 @@ function AuthedShell({ userId, email, showShare, setShowShare }: { userId: strin
               {activeView === 'import_review' && <ImportReviewView />}
               {activeView === 'review' && <ReviewView />}
               {activeView === 'sales' && <SalesView />}
+              {activeView === 'vinted' && isAdmin && <VintedAutoView />}
               {activeView === 'salon' && isAdmin && <SalonView />}
               {activeView === 'pricing_auto' && isAdmin && <PricingAutoView />}
               {activeView === 'compare' && isAdmin && <CompareView />}

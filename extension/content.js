@@ -530,7 +530,46 @@
     }
 
     localStorage.removeItem(STORAGE_KEY);
-    chrome.runtime.sendMessage({ type: "VINTED_FORM_FILLED", cardId: activeCardId, priceFailed: !priceText, price: pending.price }).catch(() => {});
+    await chrome.runtime.sendMessage({ type: "VINTED_FORM_FILLED", cardId: activeCardId, priceFailed: !priceText, price: pending.price }).catch(() => {});
+    if (pending.auto) await autoPublish(pending, { uploaded, conditionOk, priceOk: Boolean(priceText) });
+  }
+
+  /* ---------- Publication du soir : clic final, seulement si tout est bon ---------- */
+
+  const PUBLISH_LABELS = ["mettre en ligne", "ajouter", "publier"];
+
+  function publishButtons() {
+    return Array.from(document.querySelectorAll('button, [role="button"]'))
+      .filter((el) => isVisible(el) && !el.closest(`#${SUCCESS_BANNER_ID}`) && PUBLISH_LABELS.includes(normalizeText(el.textContent)));
+  }
+
+  /** Raison de ne pas publier, ou null si l'annonce est complète. */
+  function publishBlocker(pending, { uploaded, conditionOk, priceOk }) {
+    const fields = findVintedFields();
+    if (!fields) return "Formulaire Vinted introuvable";
+    if (fields.title.value.trim() !== String(pending.title).trim()) return "Titre mal rempli";
+    if (!fields.description.value.trim()) return "Description vide";
+    if (!priceOk || CVVintedFill.readPrice(fields.price) !== Number(pending.price)) return "Prix mal rempli";
+    if (!uploaded || countPhotoPreviews() < pending.photos.length) return "Photos non envoyées";
+    if (!queryFirst(['input[name="category"]'])?.value) return "Catégorie non trouvée par Vinted";
+    if (!conditionOk) return "État non rempli";
+    if (Array.from(document.querySelectorAll('input[name="bump"]')).some((el) => el.checked)) return "Le Boost payant est coché";
+    return null;
+  }
+
+  async function autoPublish(pending, checks) {
+    await delay(2000); // laisse Vinted finir d'enregistrer les photos
+    const buttons = publishButtons();
+    const reason = publishBlocker(pending, checks)
+      || (buttons.length !== 1 ? "Bouton « Mettre en ligne » introuvable" : null)
+      || (buttons[0].disabled || buttons[0].getAttribute("aria-disabled") === "true" ? "Vinted refuse encore la mise en ligne" : null);
+    if (reason) {
+      await chrome.runtime.sendMessage({ type: "VINTED_AUTO_FAILED", error: reason }).catch(() => {});
+      return;
+    }
+    // Le service worker note le départ AVANT le clic : en cas de doute ensuite, la carte n'est jamais republiée.
+    const go = await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SUBMITTING" }).catch(() => null);
+    if (go?.ok) buttons[0].click();
   }
 
   const SUBMIT_LABELS = ["ajouter", "publier", "mettre en ligne", "upload"];

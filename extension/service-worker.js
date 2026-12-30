@@ -1,4 +1,4 @@
-importScripts("vinted-logic.js");
+importScripts("vinted-logic.js", "vinted-auto.js");
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -54,8 +54,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === "VINTED_FORM_FILLED") {
     updateSession((s) => (s && s.tabId === _sender.tab?.id ? { ...s, phase: "awaiting_publish", filledAt: Date.now(), draft: null } : s))
-      .then((s) => s && notifyPanel("filled", { cardId: s.cardId, priceFailed: Boolean(message.priceFailed), price: message.price ?? null }));
-    return false;
+      .then((s) => {
+        if (s) notifyPanel("filled", { cardId: s.cardId, priceFailed: Boolean(message.priceFailed), price: message.price ?? null });
+        sendResponse({ ok: true });
+      }).catch(() => sendResponse({ ok: false }));
+    return true;
   }
 
   if (message?.type === "VINTED_SUBMITTED") {
@@ -86,7 +89,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
+  if (message?.type === "VINTED_AUTO_SUBMITTING") {
+    autoSubmitting(_sender.tab?.id).then((ok) => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (message?.type === "VINTED_AUTO_FAILED") {
+    autoFailed(_sender.tab?.id, message.error).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   if (message?.type === "VINTED_DRAFT_ERROR") {
+    autoFailed(_sender.tab?.id, message.error || "Formulaire non rempli").catch(() => {});
     vintedSession().then((s) => {
       if (s && s.tabId === _sender.tab?.id) notifyPanel("fill_error", { cardId: s.cardId, error: message.error || "Préremplissage impossible" });
     });
@@ -192,7 +206,15 @@ async function onProfileListings(tabId, listings) {
   }
 }
 
+/** Les deux détections (adresse de l'onglet, script de page) arrivent ensemble : une seule association. */
+let linkingCard = null;
 async function linkListing(session, listing) {
+  if (linkingCard === session.cardId) return;
+  linkingCard = session.cardId;
+  try { await linkListingOnce(session, listing); } finally { linkingCard = null; }
+}
+
+async function linkListingOnce(session, listing) {
   await chrome.storage.session.set({ vintedSession: { ...session, phase: "linking" } });
   const url = session.lastUrl;
   try {
@@ -201,6 +223,7 @@ async function linkListing(session, listing) {
     });
     await chrome.storage.session.set({ vintedSession: { ...session, phase: "linked", lastUrl: url, linkedUrl: listing } });
     notifyPanel("linked", { cardId: session.cardId, player: session.player, url: listing, prevStatus: session.prevStatus });
+    if (session.auto) await autoPublished(session, listing);
   } catch (error) {
     await chrome.storage.session.set({ vintedSession: { ...session, lastUrl: url } });
     notifyPanel("link_error", { cardId: session.cardId, url: listing, error: error.message });

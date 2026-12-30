@@ -21,6 +21,7 @@ function makeWorker({ tabUrl = "https://www.vinted.fr/catalog", contentScript = 
       sendMessage: async (message) => { panel.push(message); },
     },
     sidePanel: { setPanelBehavior() {} },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
     storage: {
       session: { get: async (key) => ({ [key]: sessionStore[key] }), set: async (o) => Object.assign(sessionStore, o) },
       local: { get: async () => ({ scout_token: "tok" }) },
@@ -53,7 +54,7 @@ function makeWorker({ tabUrl = "https://www.vinted.fr/catalog", contentScript = 
   const context = { chrome, fetch, URL, console, setTimeout, clearTimeout, Date };
   context.globalThis = context;
   context.self = context;
-  context.importScripts = () => vm.runInContext(read("vinted-logic.js"), context);
+  context.importScripts = (...names) => names.forEach((name) => vm.runInContext(read(name), context));
   vm.createContext(context);
   vm.runInContext(read("service-worker.js"), context);
 

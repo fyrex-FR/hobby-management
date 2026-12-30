@@ -354,7 +354,7 @@ async def attach_vinted_listing(
 
 VINTED_QUEUE_FIELDS = (
     "id,status,player,team,year,brand,set_name,insert_name,parallel_name,card_number,numbered,"
-    "is_rookie,card_type,condition_notes,image_front_url,image_back_url,price,vinted_price,created_at"
+    "is_rookie,card_type,condition_notes,grading_company,grading_grade,image_front_url,image_back_url,price,vinted_price,created_at"
 )
 
 

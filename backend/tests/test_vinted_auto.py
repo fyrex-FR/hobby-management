@@ -1,0 +1,131 @@
+import unittest
+from uuid import uuid4
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from routers import extension, vinted_auto
+
+USER = "user-1"
+C1, C2, C3, C4 = (str(uuid4()) for _ in range(4))
+URL = "https://www.vinted.fr/items/123456-carte"
+
+
+def _match(row, params):
+    for key, cond in params.items():
+        if key in ("select", "order", "limit", "on_conflict"):
+            continue
+        op, _, val = cond.partition(".")
+        have = row.get(key)
+        if op == "eq" and str(have) != val: return False
+        if op == "in" and str(have) not in val[1:-1].split(","): return False
+        if op == "gt" and not (have and have > val): return False
+        if cond == "is.null" and have is not None: return False
+        if cond == "not.is.null" and have is None: return False
+    return True
+
+
+class VintedAutoTest(unittest.TestCase):
+    def setUp(self):
+        base = {"user_id": USER, "status": "a_vendre", "image_front_url": "https://i/1.jpg", "price": 5, "vinted_price": None, "vinted_url": None}
+        self.db = {
+            "cards": [{**base, "id": C1, "player": "A"}, {**base, "id": C2, "price": None}, {**base, "id": C3, "vinted_url": URL}, {**base, "id": C4, "user_id": "autre"}],
+            "vinted_auto_items": [], "vinted_auto_settings": [],
+        }
+        self.claim = {"state": "wait"}
+
+        async def fake_rest(method, table, *, params=None, json=None, prefer=None):
+            if table.startswith("rpc/"):
+                return self.claim
+            rows = self.db[table]
+            if method == "POST":
+                new = json if isinstance(json, list) else [json]
+                if table == "vinted_auto_settings":
+                    if not rows: rows.append(dict(vinted_auto.DEFAULTS))
+                    rows[0].update(json)
+                    return rows
+                for r in new: rows.append({"id": str(uuid4()), "status": "queued", **r})
+                return new
+            hit = [r for r in rows if _match(r, params)]
+            if method == "PATCH":
+                for r in hit: r.update(json)
+            if method == "DELETE":
+                self.db[table] = [r for r in rows if r not in hit]
+            return hit
+
+        saved = extension._rest
+        extension._rest = fake_rest
+        self.addCleanup(lambda: setattr(extension, "_rest", saved))
+        app = FastAPI()
+        app.include_router(vinted_auto.router, prefix="/api")
+        app.dependency_overrides[extension.current_extension_user] = lambda: {"sub": USER}
+        app.dependency_overrides[vinted_auto.current_user] = lambda: {"sub": USER}
+        self.http = TestClient(app)
+
+    def _publishing(self):
+        item = {"id": str(uuid4()), "user_id": USER, "card_id": C1, "status": "publishing", "claimed_at": extension._iso(extension._now())}
+        self.db["vinted_auto_items"].append(item)
+        return item
+
+    def _report(self, item, **body):
+        return self.http.post(f"/api/extension/vinted-auto/items/{item['id']}/result", json=body)
+
+    def test_only_publishable_cards_enter_once(self):
+        ids = [C1, C2, C3, C4]
+        self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 1, "skipped": 3})
+        self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json()["added"], 0)
+        queue = self.http.get("/api/vinted-auto").json()
+        self.assertEqual([i["card_id"] for i in queue["items"]], [C1])
+        self.assertFalse(queue["settings"]["enabled"])
+
+    def test_never_more_than_ten_a_day(self):
+        self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 11}).status_code, 422)
+        self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 4}).json()["daily_max"], 4)
+
+    def test_claim_returns_draft(self):
+        self.assertEqual(self.http.post("/api/extension/vinted-auto/claim").json(), {"state": "wait", "job": None})
+        self.claim = {"state": "job", "item_id": "i1", "card_id": C1}
+        job = self.http.post("/api/extension/vinted-auto/claim").json()["job"]
+        self.assertEqual((job["card_id"], job["draft"]["price"]), (C1, 5))
+
+    def test_published(self):
+        item = self._publishing()
+        self.assertEqual(self._report(item, state="published").status_code, 422)
+        self.assertEqual(self._report(item, state="published", url=URL + "?x=1").json(), {"ok": True, "paused": False})
+        self.assertEqual((item["status"], item["vinted_url"]), ("published", URL))
+        self.assertEqual(self._report(item, state="failed").status_code, 409)
+
+    def test_unconfirmed_pauses_and_is_not_requeued(self):
+        item = self._publishing()
+        self.assertTrue(self._report(item, state="check").json()["paused"])
+        self.assertEqual(item["status"], "check")
+        self.assertFalse(self.db["vinted_auto_settings"][0]["enabled"])
+
+    def test_blocked_keeps_the_card_and_pauses(self):
+        item = self._publishing()
+        self.assertTrue(self._report(item, state="blocked", error="Déconnecté").json()["paused"])
+        self.assertEqual(item["status"], "queued")
+        self.assertEqual(self.db["vinted_auto_settings"][0]["paused_reason"], "Déconnecté")
+        self.assertIsNone(self.http.put("/api/vinted-auto/settings", json={"enabled": True}).json()["paused_reason"])
+
+    def test_second_failure_pauses(self):
+        self.assertFalse(self._report(self._publishing(), state="failed", error="Photos").json()["paused"])
+        self.assertTrue(self._report(self._publishing(), state="failed", error="Photos").json()["paused"])
+
+    def test_first_and_retry_and_remove(self):
+        self.db["vinted_auto_items"] = [
+            {"id": str(uuid4()), "user_id": USER, "card_id": C1, "status": "queued", "position": 5.0},
+            {"id": str(uuid4()), "user_id": USER, "card_id": C2, "status": "queued", "position": 9.0},
+            {"id": str(uuid4()), "user_id": USER, "card_id": C3, "status": "publishing", "position": 1.0},
+        ]
+        a, b, busy = self.db["vinted_auto_items"]
+        self.assertEqual(self.http.patch(f"/api/vinted-auto/items/{b['id']}", json={"action": "first"}).status_code, 200)
+        self.assertLess(b["position"], a["position"])
+        self.assertEqual(self.http.patch(f"/api/vinted-auto/items/{busy['id']}", json={"action": "retry"}).status_code, 409)
+        self.http.delete(f"/api/vinted-auto/items/{busy['id']}")
+        self.http.delete(f"/api/vinted-auto/items/{a['id']}")
+        self.assertEqual([i["card_id"] for i in self.db["vinted_auto_items"]], [C2, C3])
+
+
+if __name__ == "__main__":
+    unittest.main()
