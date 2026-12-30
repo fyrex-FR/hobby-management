@@ -238,24 +238,39 @@
     await delay(ACTION_DELAY_MS);
   }
 
-  async function selectCondition() {
-    const conditionDropdown = await waitForElement(() => findClickableByLabel(["État", "Etat"]), 7000).catch(() => null);
-    if (!conditionDropdown) return;
-    clickWithEvents(conditionDropdown);
-    await delay(ACTION_DELAY_MS);
+  // État mis sur toutes les annonces (choix de Xavier).
+  const CONDITION_LABEL = "Très bon état";
 
-    const conditionOption = await waitForElement(
-      () => findClickableByLabel(["Neuf sans étiquette", "Neuf sans etiquette"]),
-      7000
-    ).catch(() => null);
-    if (!conditionOption) return;
-    clickWithEvents(conditionOption);
-    await delay(ACTION_DELAY_MS);
+  function findConditionInput() {
+    return queryFirst(['input[name="condition"]', 'input[id="condition"]', 'input[data-testid*="condition" i]']);
+  }
+
+  /**
+   * Ouvre la liste par le champ lui-même : chercher le mot « État » dans la page
+   * tombait sur un bloc parent ou sur la description (« Excellent état »).
+   * L'option est reconnue à son titre exact, les descriptions contenant aussi « très bon état ».
+   */
+  async function selectCondition() {
+    const wanted = normalizeText(CONDITION_LABEL);
+    const chosen = () => normalizeText(findConditionInput()?.value) === wanted;
+    const findOption = () => Array.from(document.querySelectorAll("div, span, li, p, h2, h3, h4, label"))
+      .find((el) => el.childElementCount === 0 && normalizeText(el.textContent) === wanted && isVisible(el));
+
+    for (let attempt = 0; attempt < 2 && !chosen(); attempt++) {
+      // Le champ n'apparaît qu'une fois la catégorie trouvée par Vinted.
+      const input = await waitForElement(findConditionInput, 7000).catch(() => null);
+      if (!input) return false;
+      if (!findOption()) clickWithEvents(input);
+      const option = await waitForElement(findOption, 4000).catch(() => null);
+      if (option) clickWithEvents(option);
+      await delay(ACTION_DELAY_MS);
+    }
+    return chosen();
   }
 
   async function applyVintedSelections(pending) {
     await selectBrand(pending?.brand || "");
-    await selectCondition();
+    return { conditionOk: await selectCondition() };
   }
 
   function setInputValue(element, value) {
@@ -351,6 +366,11 @@
     document.getElementById(UPLOAD_ARROW_ID)?.remove();
   }
 
+  /** Aperçus de photos présents dans le formulaire (hors bandeaux de l'extension). */
+  function countPhotoPreviews() {
+    return Array.from(document.querySelectorAll("main img, form img")).filter((img) => /^blob:|^data:|vinted\.net/.test(img.src)).length;
+  }
+
   async function tryAutoUploadPhotos(photos, title) {
     const fileInput = queryFirst([
       'input[type="file"][multiple][accept*="image"]',
@@ -367,6 +387,7 @@
         return new File([blob], filename, { type: blob.type, lastModified: Date.now() });
       });
 
+      const before = countPhotoPreviews();
       const dt = new DataTransfer();
       files.forEach((f) => dt.items.add(f));
       fileInput.files = dt.files;
@@ -376,6 +397,11 @@
       fileInput.dispatchEvent(new Event("change", { bubbles: true }));
       await delay(800);
 
+      // Vinted vide le champ dès qu'il a pris les photos : on se fie aux aperçus affichés.
+      for (let i = 0; i < 24; i++) {
+        if (countPhotoPreviews() - before >= files.length) return true;
+        await delay(500);
+      }
       return fileInput.files?.length === files.length;
     } catch (err) {
       console.log("[NBA Vinted] Erreur upload automatique:", err.message);
@@ -476,19 +502,20 @@
     // remplit quand même le reste et on indique le prix à saisir.
     const priceText = await CVVintedFill.setPrice(fields.price, pending.price);
     const priceShown = String(Number(pending.price || 0).toFixed(2)).replace(".", ",").replace(/,00$/, "");
-    await applyVintedSelections(pending);
+    const { conditionOk } = await applyVintedSelections(pending);
+    const reminder = conditionOk ? "" : ` — état à choisir : ${CONDITION_LABEL}`;
 
     if (Array.isArray(pending.photos) && pending.photos.length > 0) {
       await delay(800);
       const uploaded = await tryAutoUploadPhotos(pending.photos, pending.title);
       if (uploaded) {
-        showBanner({ id: SUCCESS_BANNER_ID, text: "Carte pré-remplie + photos ajoutées ✓", background: "#16a34a", color: "#ffffff", top: 12 });
+        showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie + photos ajoutées ✓${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
       } else {
-        showBanner({ id: SUCCESS_BANNER_ID, text: "Carte pré-remplie ✓ — glissez les photos depuis le bandeau", background: "#16a34a", color: "#ffffff", top: 12 });
+        showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie ✓ — glissez les photos depuis le bandeau${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
         showPhotosBanner(pending.photos, pending.title);
       }
     } else {
-      showBanner({ id: SUCCESS_BANNER_ID, text: "Carte pré-remplie ✓", background: "#16a34a", color: "#ffffff", top: 12 });
+      showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie ✓${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
     }
 
     if (!priceText) {
