@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
 import { vintedText } from '../lib/vintedDraft';
-import { filterCards, horizon, listingUrl, macOnline, isTrial, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
+import { filterCards, groupByTeam, horizon, listingUrl, macOnline, isTrial, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
 
 const item = (n: number, status: AutoStatus = 'queued', claimed_at: string | null = null): AutoItem =>
   ({ id: `i${n}`, card_id: `c${n}`, status, position: n, vinted_url: null, error: null, claimed_at, finished_at: null, created_at: '' });
@@ -52,6 +52,15 @@ describe('Vinted du soir', () => {
     expect(filterCards(cards, 'doncic mosaic', 'recent').map((x) => x.id)).toEqual(['1']);
     expect(filterCards(cards, '', 'low').map((x) => x.id)).toEqual(['2', '1']);
     expect(filterCards(cards, 'luka', 'high').map((x) => x.id)).toEqual(['1']);
+  });
+
+  it('range par équipe, la plus fournie d’abord', () => {
+    const c = (id: string, team: string | null) => ({ id, team }) as SoirCard;
+    const groups = groupByTeam([c('1', 'Music Nil'), c('2', null), c('3', 'Portland Trail Blazers'), c('4', 'Music NIL'), c('5', 'Philadelphia 76ers'), c('6', 'Virtus Bologna')]);
+    expect(groups.map((g) => [g.label, g.short, g.cards.map((x) => x.id).join()])).toEqual([
+      ['Music NIL', 'Music NIL', '1,4'], ['Philadelphia 76ers', '76ers', '5'], ['Portland Trail Blazers', 'Trail Blazers', '3'],
+      ['Sans équipe', 'Sans équipe', '2'], ['Virtus Bologna', 'Virtus Bologna', '6'],
+    ]);
   });
 
   it('reconnaît un lien d’annonce', () => {

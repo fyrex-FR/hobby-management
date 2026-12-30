@@ -66,6 +66,24 @@ export function filterCards(cards: SoirCard[], search: string, sort: Sort): Soir
   return list.sort(by[sort]);
 }
 
+export interface TeamGroup { key: string; label: string; short: string; cards: SoirCard[] }
+
+const NICKNAMES = /(?:Trail Blazers|Hawks|Celtics|Nets|Hornets|Bulls|Cavaliers|Mavericks|Nuggets|Pistons|Warriors|Rockets|Pacers|Clippers|Lakers|Grizzlies|Heat|Bucks|Timberwolves|Pelicans|Knicks|Thunder|Magic|76ers|Suns|Kings|Spurs|Raptors|Jazz|Wizards|SuperSonics)$/;
+
+/** Range les cartes par équipe, la plus fournie d'abord ; l'ordre des cartes est gardé. */
+export function groupByTeam(cards: SoirCard[]): TeamGroup[] {
+  const groups = new Map<string, TeamGroup>();
+  for (const card of cards) {
+    // « Music Nil » et « Music NIL » sont la même équipe.
+    const label = (card.team ?? '').trim().replace(/\bnil\b/i, 'NIL') || 'Sans équipe';
+    const key = fold(label);
+    const group = groups.get(key) ?? { key, label, short: label.match(NICKNAMES)?.[0] ?? label, cards: [] };
+    group.cards.push(card);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.cards.length - a.cards.length || a.label.localeCompare(b.label, 'fr'));
+}
+
 const parisDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
 const parisHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' });
 

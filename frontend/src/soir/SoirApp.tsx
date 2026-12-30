@@ -4,8 +4,8 @@ import { Modal, Spinner } from '../components/ui';
 import { cdnImg } from '../lib/cdn';
 import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
-import { useAdd, useClear, useMove, useQueue, useRemove, useSaveCard, useSoirCards, useSwitch } from './useSoir';
-import { filterCards, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
+import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
+import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const cartes = (n: number) => `${n} carte${n > 1 ? 's' : ''}`;
@@ -33,6 +33,8 @@ export default function SoirApp() {
 function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const add = useAdd();
   const remove = useRemove();
+  const removeCards = useRemoveCards();
+  const [team, setTeam] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
   const [limit, setLimit] = useState(PAGE);
@@ -47,7 +49,24 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const evenings = planEvenings(queue);
   /** Rang affiché sur la carte : « 3 » ce soir, « dem. » ou « 2 janv. » ensuite. */
   const rankOf = new Map(evenings.flatMap((e) => e.items.map((i, n) => [i.card_id, e.label === 'Ce soir' ? String(n + 1) : e.label === 'Demain' ? 'dem.' : shortDay(e.key)] as const)));
-  const shown = useMemo(() => filterCards(cards, search, sort), [cards, search, sort]);
+  // Les boutons d'équipe gardent leur place quand on cherche ou qu'on trie.
+  const teams = useMemo(() => groupByTeam(cards.filter((c) => c.publishable)), [cards]);
+  const current = teams.find((t) => t.key === team);
+  const groups = useMemo(() => {
+    const found = groupByTeam(filterCards(cards, search, sort));
+    const order = new Map(teams.map((t, i) => [t.key, i]));
+    return found.filter((g) => !current || g.key === current.key).sort((a, b) => order.get(a.key)! - order.get(b.key)!);
+  }, [cards, search, sort, teams, current]);
+  const shown = useMemo(() => {
+    if (groups.length === 1) return groups[0].cards;
+    const ids = new Set(groups.flatMap((g) => g.cards.map((c) => c.id)));
+    return filterCards(cards, search, sort).filter((c) => ids.has(c.id));
+  }, [groups, cards, search, sort]);
+  /** Groupes coupés à `limit` cartes au total. */
+  const visible = groups.map((g, i) => {
+    const before = groups.slice(0, i).reduce((n, x) => n + x.cards.length, 0);
+    return { ...g, slice: g.cards.slice(0, Math.max(0, limit - before)) };
+  }).filter((g) => g.slice.length);
   const free = shown.filter((c) => !itemOf.has(c.id));
   const problems = queue.items.filter((i) => i.status === 'check' || i.status === 'failed');
 
@@ -69,6 +88,12 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
     else if (item.status !== 'queued') setShowQueue(true);
   }
 
+  function toggleTeam(list: SoirCard[]) {
+    const missing = list.filter((c) => !itemOf.has(c.id)).map((c) => c.id);
+    if (missing.length) add.mutate(missing, { onSuccess: ({ added }) => toast.success(`${cartes(added)} dans la file`) });
+    else removeCards.mutate(list.map((c) => c.id));
+  }
+
   function addBulk(count: number) {
     setShowBulk(false);
     add.mutate(free.slice(0, count).map((c) => c.id), { onSuccess: ({ added }) => toast.success(`${cartes(added)} dans la file`) });
@@ -83,32 +108,62 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
         <div className="soir-col">
           {shown.length === 0 && (
             <p className="px-6 py-16 text-center text-[16px] leading-snug text-[var(--text-secondary)]">
-              {search ? `Aucune carte pour « ${search} ».` : 'Aucune carte prête. Mets une carte « à vendre » dans CardVaults, avec une photo et un prix.'}
+              {search ? `Aucune carte pour « ${search} »${current ? ` chez ${current.short}` : ''}.` : 'Aucune carte prête. Mets une carte « à vendre » dans CardVaults, avec une photo et un prix.'}
             </p>
           )}
-          <div className="soir-grid">
-            {shown.slice(0, limit).map((card) => {
-              const item = itemOf.get(card.id);
-              const rank = rankOf.get(card.id) ?? (item ? '!' : null);
-              return (
-                <div key={card.id} className="soir-card">
-                  <button className="soir-pick" aria-pressed={!!item} aria-label={`${card.player ?? 'Carte'}, ${euro.format(card.price ?? 0)}`} onClick={() => toggle(card)}>
-                    <img src={thumb(card.front)} alt="" loading="lazy" decoding="async" />
-                    {rank && <span className="soir-rank">{rank}</span>}
-                  </button>
-                  <button className="soir-info" aria-label={`Voir l’annonce de ${card.player ?? 'cette carte'}`} onClick={() => setDetailId(card.id)}>
-                    <b>{euro.format(card.price ?? 0)}{card.numbered && <small>{card.numbered}</small>}</b>
-                    <span>{card.player ?? 'Sans nom'}</span>
+          {visible.map((group) => {
+            const missing = group.cards.filter((c) => !itemOf.has(c.id)).length;
+            const total = group.cards.reduce((sum, c) => sum + (c.price ?? 0), 0);
+            return (
+              <section key={group.key}>
+                <div className="soir-team">
+                  <h2 className="min-w-0 flex-1">
+                    <span className="block truncate text-[18px] font-bold leading-tight">{group.label}</span>
+                    <span className="block text-[14px] text-[var(--text-secondary)]">{cartes(group.cards.length)}, {euro.format(total)}</span>
+                  </h2>
+                  <button className="soir-team-add" data-done={!missing} disabled={add.isPending || removeCards.isPending} onClick={() => toggleTeam(group.cards)} aria-label={missing ? `Ajouter ${cartes(missing)} de ${group.label}` : `Retirer ${group.label} de la file`}>
+                    {missing ? `Ajouter ${missing === group.cards.length ? 'tout' : `les ${missing}`}` : 'Tout retirer'}
                   </button>
                 </div>
-              );
-            })}
-          </div>
+                <div className="soir-grid">
+                  {group.slice.map((card) => {
+                    const item = itemOf.get(card.id);
+                    const rank = rankOf.get(card.id) ?? (item ? '!' : null);
+                    return (
+                      <div key={card.id} className="soir-card">
+                        <button className="soir-pick" aria-pressed={!!item} aria-label={`${card.player ?? 'Carte'}, ${euro.format(card.price ?? 0)}`} onClick={() => toggle(card)}>
+                          <img src={thumb(card.front)} alt="" loading="lazy" decoding="async" />
+                          {rank && <span className="soir-rank">{rank}</span>}
+                        </button>
+                        <button className="soir-info" aria-label={`Voir l’annonce de ${card.player ?? 'cette carte'}`} onClick={() => setDetailId(card.id)}>
+                          <b>{euro.format(card.price ?? 0)}{card.numbered && <small>{card.numbered}</small>}</b>
+                          <span>{card.player ?? 'Sans nom'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
           {shown.length > limit && <div ref={sentinel} className="h-10" />}
         </div>
       </div>
 
       <div className="soir-bar">
+        {teams.length > 1 && (
+          <div className="soir-teams" role="group" aria-label="Équipe">
+            <button aria-pressed={!current} onClick={() => { setTeam(null); restart(); }}>Toutes</button>
+            {teams.map((t) => {
+              const left = t.cards.filter((c) => !itemOf.has(c.id)).length;
+              return (
+                <button key={t.key} aria-pressed={current?.key === t.key} aria-label={`${t.label}, ${left ? `${left} à ajouter` : 'tout est dans la file'}`} onClick={() => { setTeam(current?.key === t.key ? null : t.key); restart(); }}>
+                  {t.short}<span>{left || <Check size={15} strokeWidth={3} />}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="soir-col flex gap-2">
           <input className="soir-field min-w-0 flex-1 px-4" type="search" enterKeyHint="search" placeholder="Chercher" aria-label="Chercher un joueur, une équipe, un set" value={search} onChange={(e) => { setSearch(e.target.value); restart(); }} />
           <select className="soir-field w-[104px] appearance-none px-3 text-center" aria-label="Trier" value={sort} onChange={(e) => { setSort(e.target.value as Sort); restart(); }}>
@@ -121,7 +176,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
         </div>
       </div>
 
-      {showBulk && <BulkSheet queue={queue} cards={free} filtered={search.trim()} sort={sort} onAdd={addBulk} onClose={() => setShowBulk(false)} />}
+      {showBulk && <BulkSheet queue={queue} cards={free} team={current?.label} filtered={search.trim()} sort={sort} onAdd={addBulk} onClose={() => setShowBulk(false)} />}
       {showQueue && <QueueSheet queue={queue} byId={byId} onClose={() => setShowQueue(false)} onDetail={(id) => { setShowQueue(false); setDetailId(id); }} />}
       {detail && <DetailSheet key={detail.id} card={detail} item={itemOf.get(detail.id)} onToggle={() => toggle(detail)} onClose={() => setDetailId(null)} />}
     </div>
@@ -188,11 +243,11 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
 
 const SORT_TEXT: Record<Sort, string> = { recent: 'les plus récentes d’abord', high: 'les plus chères d’abord', low: 'les moins chères d’abord', player: 'par joueur' };
 
-function BulkSheet({ queue, cards, filtered, sort, onAdd, onClose }: { queue: AutoQueue; cards: SoirCard[]; filtered: string; sort: Sort; onAdd: (n: number) => void; onClose: () => void }) {
+function BulkSheet({ queue, cards, team, filtered, sort, onAdd, onClose }: { queue: AutoQueue; cards: SoirCard[]; team?: string; filtered: string; sort: Sort; onAdd: (n: number) => void; onClose: () => void }) {
   const week = queue.settings.daily_max * 7;
   const choices = [week, 100, cards.length].filter((n, i, all) => n <= cards.length && all.indexOf(n) === i).sort((x, y) => x - y);
   return (
-    <Modal onClose={onClose} title="Ajouter en vrac" subtitle={`${filtered ? `Recherche « ${filtered} »` : 'Toutes tes cartes à vendre'}, ${SORT_TEXT[sort]}.`}>
+    <Modal onClose={onClose} title="Ajouter en vrac" subtitle={`${[team, filtered && `recherche « ${filtered} »`].filter(Boolean).join(', ') || 'Toutes tes cartes à vendre'}, ${SORT_TEXT[sort]}.`}>
       <div className="space-y-2.5 text-[var(--text-primary)]">
         {choices.map((n) => {
           const end = horizon(queue, n);

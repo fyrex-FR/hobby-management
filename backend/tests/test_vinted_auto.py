@@ -112,6 +112,13 @@ class VintedAutoTest(unittest.TestCase):
         self.assertEqual(self.http.delete("/api/vinted-auto/items").status_code, 204)
         self.assertEqual([i["status"] for i in self.db["vinted_auto_items"]], ["publishing"])
 
+    def test_remove_a_whole_team(self):
+        ids = [str(uuid4()) for _ in range(150)]
+        self.db["vinted_auto_items"] = [{"id": i, "user_id": USER, "card_id": i, "status": "queued"} for i in ids]
+        self.db["vinted_auto_items"][0]["status"] = "publishing"
+        self.assertEqual(self.http.post("/api/vinted-auto/items/remove", json={"card_ids": ids[:120]}).status_code, 204)
+        self.assertEqual([i["id"] for i in self.db["vinted_auto_items"]], ids[:1] + ids[120:])
+
     def test_never_more_than_ten_a_day(self):
         self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 11}).status_code, 422)
         self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 4}).json()["daily_max"], 4)

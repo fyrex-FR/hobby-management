@@ -133,6 +133,15 @@ async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
     return {"added": len(rows), "skipped": len(ids) - len(rows)}
 
 
+@router.post("/vinted-auto/items/remove", status_code=204)
+async def remove_cards(body: QueueAdd, user: dict = Depends(require_admin)):
+    """Retire un lot (une équipe) ; une carte en cours ou à vérifier n'est pas touchée."""
+    ids = list(dict.fromkeys(str(i) for i in body.card_ids))
+    for n in range(0, len(ids), CHUNK):
+        await extension._rest("DELETE", "vinted_auto_items", params={
+            "user_id": f"eq.{user['sub']}", "status": "eq.queued", "card_id": f"in.({','.join(ids[n:n + CHUNK])})"})
+
+
 @router.delete("/vinted-auto/items", status_code=204)
 async def clear_queue(user: dict = Depends(require_admin)):
     """Vide ce qui attend ; une carte en cours ou à vérifier n'est pas touchée."""

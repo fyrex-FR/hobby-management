@@ -40,6 +40,11 @@ export const useRemove = () => useQueueMutation(
   (q, id) => ({ ...q, items: q.items.filter((i) => i.id !== id) }),
   'Carte non retirée',
 );
+export const useRemoveCards = () => useQueueMutation(
+  (card_ids: string[]) => apiFetch<void>('/vinted-auto/items/remove', { method: 'POST', body: JSON.stringify({ card_ids }) }),
+  (q, ids) => ({ ...q, items: q.items.filter((i) => i.status !== 'queued' || !ids.includes(i.card_id)) }),
+  'Équipe non retirée',
+);
 export const useClear = () => useQueueMutation<void, void>(
   () => apiFetch<void>('/vinted-auto/items', { method: 'DELETE' }),
   (q) => ({ ...q, items: q.items.filter((i) => i.status !== 'queued') }),
