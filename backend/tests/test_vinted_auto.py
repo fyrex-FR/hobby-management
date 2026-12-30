@@ -81,6 +81,17 @@ class VintedAutoTest(unittest.TestCase):
         self.assertEqual((card["parallel_name"], card["price"], row["old_price"], row["status"]), ("Red Ice", 9, 5, "accepted"))
         self.assertEqual(self.http.post(f"/api/vinted-auto/checks/{run}", json={"ok": True}).status_code, 409)
 
+    def test_checks_hide_listed_cards_and_no_op_proposals(self):
+        self.db["cards"][0]["parallel_name"] = "Silver"
+        row = {"id": str(uuid4()), "user_id": USER, "card_id": C1, "model": "ebay-check", "status": "pending",
+               "proposed_price": 5, "kept": [{"parallel": "Silver Prizm", "old_parallel": "Silver"}]}
+        self.db["pricing_runs"] = [row]
+        self.assertEqual(self.http.get("/api/vinted-auto/checks").json(), [])
+        row["proposed_price"] = 9
+        self.assertEqual(len(self.http.get("/api/vinted-auto/checks").json()), 1)
+        self.db["cards"][0]["vinted_url"] = "https://www.vinted.fr/items/1"
+        self.assertEqual(self.http.get("/api/vinted-auto/checks").json(), [])
+
     def test_refusing_a_version_changes_nothing(self):
         run = str(uuid4())
         self.db["pricing_runs"] = [{"id": run, "user_id": USER, "card_id": C1, "model": "ebay-check", "status": "pending", "kept": [{}]}]

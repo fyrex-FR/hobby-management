@@ -111,6 +111,10 @@ async def thumb(path: str = Path(pattern=PHOTO_PATH)):
     return Response(small, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
+def _words(name):
+    return set((name or "Base").lower().split()) - {"prizm", "prizms", "parallel"}
+
+
 @router.get("/vinted-auto/checks")
 async def get_checks(user: dict = Depends(require_admin)):
     """Versions proposées par la lecture eBay, à confirmer une par une. Les plus chères d'abord."""
@@ -118,11 +122,15 @@ async def get_checks(user: dict = Depends(require_admin)):
         "user_id": f"eq.{user['sub']}", "model": "eq.ebay-check", "status": "eq.pending",
         "select": "id,card_id,kept,proposed_price", "limit": "1000"}) or []
     cards = {c["id"]: c for c in await _by_ids("cards", "id", [r["card_id"] for r in runs], {
-        "user_id": f"eq.{user['sub']}", "status": "eq.a_vendre", "select": VINTED_QUEUE_FIELDS})}
+        "user_id": f"eq.{user['sub']}", "status": "eq.a_vendre", "vinted_url": "is.null", "select": VINTED_QUEUE_FIELDS})}
     out = []
     for run in runs:
         card, info = cards.get(run["card_id"]), run["kept"][0]
         if not card:
+            continue
+        # Rien à montrer si « Oui » ne changerait ni le nom (hors « Prizm ») ni le prix.
+        new = run.get("proposed_price")
+        if _words(info["parallel"]) == _words(card.get("parallel_name")) and (new is None or float(new) == float(listing_price(card) or 0)):
             continue
         out.append({
             "id": run["id"], "player": card.get("player"), "numbered": card.get("numbered"),
