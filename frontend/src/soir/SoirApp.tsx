@@ -5,7 +5,7 @@ import { cdnImg } from '../lib/cdn';
 import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
 import { useAdd, useClear, useMove, useQueue, useRemove, useSaveCard, useSoirCards, useSwitch } from './useSoir';
-import { filterCards, horizon, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
+import { filterCards, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const cartes = (n: number) => `${n} carte${n > 1 ? 's' : ''}`;
@@ -152,6 +152,7 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
   const title = waiting ? `${cartes(waiting)} en file` : 'La file est vide';
   const sub = !settings.enabled ? (waiting ? 'En pause, rien ne part' : 'Ajoute des cartes, puis allume')
     : busy ? 'Publication en cours'
+    : tonight.length && isTrial(queue) ? `1 seule ce soir pour tester, puis ${settings.daily_max} par soir`
     : tonight.length && until ? `${online ? `${online} en ligne, encore ${tonight.length} ce soir` : `${tonight.length} ce soir à ${settings.start_hour} h${until.evenings > 1 ? `, ${until.until}` : ''}`}`
     : online ? `${online} en ligne ce soir${until ? `, ${until.until}` : ''}`
     : waiting && until ? `Reprise demain${until.evenings > 1 ? `, ${until.until}` : ''}` : 'Ajoute des cartes pour les prochains soirs';

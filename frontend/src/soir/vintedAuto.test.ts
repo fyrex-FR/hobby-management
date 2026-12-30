@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
 import { vintedText } from '../lib/vintedDraft';
-import { filterCards, horizon, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
+import { filterCards, horizon, listingUrl, macOnline, isTrial, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
 
 const item = (n: number, status: AutoStatus = 'queued', claimed_at: string | null = null): AutoItem =>
   ({ id: `i${n}`, card_id: `c${n}`, status, position: n, vinted_url: null, error: null, claimed_at, finished_at: null, created_at: '' });
+/** Une annonce déjà partie un autre soir : le régime normal s'applique. */
+const OLD = item(99, 'published', '2026-12-01T18:00:00Z');
 const queue = (items: AutoItem[], published: AutoItem[] = [], daily_max = 10): AutoQueue =>
-  ({ settings: { enabled: true, daily_max, start_hour: 19, paused_reason: null, last_seen_at: null }, items, published });
+  ({ settings: { enabled: true, daily_max, start_hour: 19, paused_reason: null, last_seen_at: null }, items, published: [...published, OLD] });
 
 describe('Vinted du soir', () => {
   it('coupe la file en soirs de 10', () => {
@@ -23,6 +25,15 @@ describe('Vinted du soir', () => {
   it('après 23 h ou plafond atteint, commence demain', () => {
     expect(planEvenings(queue([item(1)]), new Date('2026-12-30T22:10:00Z'))[0].label).toBe('Demain');
     expect(planEvenings(queue([item(1)], [item(2, 'published', '2026-12-30T18:00:00Z')], 1), new Date('2026-12-30T18:30:00Z'))[0].label).toBe('Demain');
+  });
+
+  it('premier soir : une seule carte, puis 10', () => {
+    const noon = new Date('2026-12-30T12:00:00Z');
+    const fresh = { ...queue(Array.from({ length: 12 }, (_, n) => item(n))), published: [] };
+    expect(isTrial(fresh, noon)).toBe(true);
+    expect(planEvenings(fresh, noon).map((e) => e.items.length)).toEqual([1, 10, 1]);
+    const sent = { ...fresh, published: [item(50, 'published', '2026-12-30T18:00:00Z')] };
+    expect(planEvenings(sent, new Date('2026-12-30T18:30:00Z')).map((e) => [e.label, e.items.length])).toEqual([['Demain', 10], ['vendredi 1 janvier', 2]]);
   });
 
   it('dit jusqu’à quand la file tient', () => {

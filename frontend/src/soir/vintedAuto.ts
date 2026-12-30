@@ -74,9 +74,16 @@ function sentOn(queue: AutoQueue, day: string): number {
     .filter((i) => ['publishing', 'published', 'check'].includes(i.status) && i.claimed_at && parisDay.format(new Date(i.claimed_at)) === day).length;
 }
 
-function eveningCapacity(queue: AutoQueue, day: string, now: Date): number {
-  if (day !== parisDay.format(now)) return queue.settings.daily_max;
-  return Number(parisHour.format(now)) >= 23 ? 0 : Math.max(0, queue.settings.daily_max - sentOn(queue, day));
+/** Tant qu'aucune annonce n'est partie un jour précédent, le serveur n'en laisse partir qu'une. */
+export function isTrial(queue: AutoQueue, now = new Date()): boolean {
+  const today = parisDay.format(now);
+  return !queue.published.some((i) => i.claimed_at && parisDay.format(new Date(i.claimed_at)) < today);
+}
+
+/** Places restantes aujourd'hui. */
+function roomToday(queue: AutoQueue, now: Date): number {
+  if (Number(parisHour.format(now)) >= 23) return 0;
+  return Math.max(0, (isTrial(queue, now) ? 1 : queue.settings.daily_max) - sentOn(queue, parisDay.format(now)));
 }
 
 export interface Evening { key: string; label: string; items: AutoItem[] }
@@ -87,7 +94,7 @@ export function planEvenings(queue: AutoQueue, now = new Date()): Evening[] {
   const today = parisDay.format(now);
   const waiting = queue.items.filter((i) => i.status === 'queued');
   const evenings: Evening[] = [];
-  let left = eveningCapacity(queue, today, now);
+  let left = roomToday(queue, now);
   // Midi UTC : ajouter des jours sans jamais tomber sur un changement d'heure.
   const noon = new Date(`${today}T12:00:00Z`).getTime();
   for (let day = 0, i = 0; i < waiting.length; day++, left = max) {

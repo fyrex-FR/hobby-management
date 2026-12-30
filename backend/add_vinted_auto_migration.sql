@@ -48,6 +48,7 @@ declare
   local_now timestamp := p_now at time zone 'Europe/Paris';
   day_start timestamptz := date_trunc('day', p_now at time zone 'Europe/Paris') at time zone 'Europe/Paris';
   done_today int;
+  max_today int;
 begin
   insert into vinted_auto_settings(user_id) values (p_user_id) on conflict do nothing;
   select * into cfg from vinted_auto_settings where user_id = p_user_id for update;
@@ -77,7 +78,10 @@ begin
 
   select count(*) into done_today from vinted_auto_items
     where user_id = p_user_id and status in ('publishing', 'published', 'check') and claimed_at >= day_start;
-  if done_today >= cfg.daily_max then return jsonb_build_object('state', 'limit'); end if;
+  -- Premier soir : une seule carte. Le plafond normal s'applique dès le lendemain d'une première réussite.
+  max_today := case when exists (select 1 from vinted_auto_items
+    where user_id = p_user_id and status = 'published' and claimed_at < day_start) then cfg.daily_max else 1 end;
+  if done_today >= max_today then return jsonb_build_object('state', 'limit'); end if;
 
   -- Trois minutes entre deux annonces.
   if exists (select 1 from vinted_auto_items where user_id = p_user_id and claimed_at > p_now - interval '3 minutes') then
