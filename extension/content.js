@@ -620,6 +620,15 @@
    * apparaisse, l'annonce tout juste créée pouvant arriver un peu après.
    */
   async function profileListings(timeoutMs = 10000) {
+    // La grille du profil n'est pas triée par date : on demande les annonces les plus récentes.
+    const memberId = (location.pathname.match(/^\/member\/(\d+)/) || [])[1];
+    try {
+      const response = await fetch(`/api/v2/wardrobe/${memberId}/items?page=1&per_page=12&order=newest_first`, {
+        credentials: "include", headers: { Accept: "application/json" },
+      });
+      const newest = (await response.json()).items.map(wardrobeItem);
+      if (newest.length) return newest.map((i) => ({ url: i.url, title: i.price ? `${i.title}, ${i.price} €` : i.title }));
+    } catch { /* API indisponible : on lit la grille */ }
     const collect = () => {
       const seen = new Set();
       const out = [];
