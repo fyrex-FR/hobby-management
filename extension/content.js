@@ -567,6 +567,13 @@
 
   async function autoPublish(pending, checks) {
     await delay(2000); // laisse Vinted finir d'enregistrer les photos
+    // Bug Vinted : le prix tapé au remplissage s'affiche mais n'est pas retenu. On le retape une fois tout chargé.
+    const retypePrice = async () => {
+      const field = findVintedFields()?.price;
+      if (field) checks.priceOk = Boolean(await CVVintedFill.setPrice(field, pending.price));
+      await delay(1500);
+    };
+    await retypePrice();
     const buttons = publishButtons();
     const reason = publishBlocker(pending, checks)
       || (buttons.length !== 1 ? "Bouton « Mettre en ligne » introuvable" : null)
@@ -580,6 +587,15 @@
     if (!go?.ok) return;
     buttons[0].click();
     await delay(5000);
+    // Erreur de prix affichée = rien n'est parti : on peut retaper et recliquer, une seule fois.
+    if (priceError() && location.pathname.includes("/items/new")) {
+      await retypePrice();
+      const again = publishButtons();
+      if (!priceError() && !publishBlocker(pending, checks) && again.length === 1 && !again[0].disabled) {
+        again[0].click();
+        await delay(5000);
+      }
+    }
     const refused = priceError();
     if (refused) await chrome.runtime.sendMessage({ type: "VINTED_AUTO_REJECTED", error: `Vinted a refusé l'annonce : ${refused}` }).catch(() => {});
   }
