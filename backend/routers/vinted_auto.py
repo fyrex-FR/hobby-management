@@ -23,10 +23,19 @@ from .extension import VINTED_QUEUE_FIELDS, _iso, _now, canonical_vinted_url, cu
 
 router = APIRouter(tags=["vinted-auto"])
 
+# Identifiants par requête : au-delà, l'adresse PostgREST devient trop longue.
+CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
 DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
+
+
+async def _by_ids(table: str, column: str, ids: list[str], params: dict) -> list[dict]:
+    rows: list[dict] = []
+    for n in range(0, len(ids), CHUNK):
+        rows += await extension._rest("GET", table, params={**params, column: f"in.({','.join(ids[n:n + CHUNK])})"}) or []
+    return rows
 
 
 async def _settings(user_id: str) -> dict:
@@ -49,7 +58,7 @@ async def get_queue(user: dict = Depends(require_admin)):
     active = await extension._rest("GET", "vinted_auto_items", params={
         "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": fields, "order": "position.asc,created_at.asc"})
     published = await extension._rest("GET", "vinted_auto_items", params={
-        "user_id": f"eq.{user['sub']}", "status": "eq.published", "select": fields, "order": "finished_at.desc", "limit": "60"})
+        "user_id": f"eq.{user['sub']}", "status": "eq.published", "select": fields, "order": "finished_at.desc", "limit": "100"})
     return {"settings": await _settings(user["sub"]), "items": active or [], "published": published or []}
 
 
@@ -63,10 +72,10 @@ async def get_cards(user: dict = Depends(require_admin)):
     cards = [c for c in cards if (listing_price(c) or 0) > 0]
     known = {c["id"] for c in cards}
     items = await extension._rest("GET", "vinted_auto_items", params={
-        "user_id": f"eq.{user['sub']}", "select": "card_id", "order": "created_at.desc", "limit": "200"}) or []
+        "user_id": f"eq.{user['sub']}", "select": "card_id", "order": "created_at.desc", "limit": "1000"}) or []
     missing = [i for i in dict.fromkeys(r["card_id"] for r in items) if i not in known]
     if missing:
-        cards += await extension._rest("GET", "cards", params={**mine, "id": f"in.({','.join(missing)})"}) or []
+        cards += await _by_ids("cards", "id", missing, mine)
     return [{
         "id": c["id"], "player": c.get("player"), "team": c.get("team"), "year": c.get("year"),
         "set_name": c.get("set_name") or c.get("brand"), "numbered": c.get("numbered"),
@@ -103,18 +112,17 @@ async def thumb(path: str = Path(pattern=PHOTO_PATH)):
 
 
 class QueueAdd(BaseModel):
-    card_ids: list[UUID] = Field(min_length=1, max_length=200)
+    card_ids: list[UUID] = Field(min_length=1, max_length=1000)
 
 
 @router.post("/vinted-auto/items", status_code=201)
 async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
     ids = list(dict.fromkeys(str(i) for i in body.card_ids))
-    wanted = f"in.({','.join(ids)})"
-    cards = await extension._rest("GET", "cards", params={
-        "id": wanted, "user_id": f"eq.{user['sub']}", "status": "in.(collection,a_vendre)",
-        "vinted_url": "is.null", "image_front_url": "not.is.null", "select": "id,price,vinted_price"}) or []
-    already = await extension._rest("GET", "vinted_auto_items", params={
-        "card_id": wanted, "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": "card_id"}) or []
+    cards = await _by_ids("cards", "id", ids, {
+        "user_id": f"eq.{user['sub']}", "status": "in.(collection,a_vendre)",
+        "vinted_url": "is.null", "image_front_url": "not.is.null", "select": "id,price,vinted_price"})
+    already = await _by_ids("vinted_auto_items", "card_id", ids, {
+        "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": "card_id"})
     skip = {r["card_id"] for r in already}
     ok = {c["id"] for c in cards if (listing_price(c) or 0) > 0} - skip
     base = _now().timestamp()
@@ -123,6 +131,12 @@ async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
     if rows:
         await extension._rest("POST", "vinted_auto_items", json=rows, prefer="return=minimal")
     return {"added": len(rows), "skipped": len(ids) - len(rows)}
+
+
+@router.delete("/vinted-auto/items", status_code=204)
+async def clear_queue(user: dict = Depends(require_admin)):
+    """Vide ce qui attend ; une carte en cours ou à vérifier n'est pas touchée."""
+    await extension._rest("DELETE", "vinted_auto_items", params={"user_id": f"eq.{user['sub']}", "status": "eq.queued"})
 
 
 @router.delete("/vinted-auto/items/{item_id}", status_code=204)

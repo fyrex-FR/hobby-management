@@ -89,12 +89,12 @@ begin
       where user_id = p_user_id and status = 'queued' order by position, created_at limit 1;
     if not found then return jsonb_build_object('state', 'empty'); end if;
     select * into card from cards where id = item.card_id and user_id = p_user_id;
-    if card.vinted_url is not null then
+    -- Vendue, réservée ou déjà en ligne depuis : normal pour une file de plusieurs soirs, on saute.
+    if card.id is null or card.vinted_url is not null or card.status not in ('collection', 'a_vendre') then
       delete from vinted_auto_items where id = item.id;
-    elsif card.id is null or card.status not in ('collection', 'a_vendre')
-       or card.image_front_url is null or coalesce(card.vinted_price, card.price, 0) <= 0 then
+    elsif card.image_front_url is null or coalesce(card.vinted_price, card.price, 0) <= 0 then
       update vinted_auto_items set status = 'failed', finished_at = p_now,
-        error = 'Carte plus publiable : vendue, réservée, sans photo ou sans prix.' where id = item.id;
+        error = 'Il manque la photo ou le prix.' where id = item.id;
     else
       update vinted_auto_items set status = 'publishing', claimed_at = p_now, error = null where id = item.id;
       return jsonb_build_object('state', 'job', 'item_id', item.id, 'card_id', item.card_id);

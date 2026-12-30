@@ -103,6 +103,15 @@ class VintedAutoTest(unittest.TestCase):
         app.dependency_overrides[admin.current_user] = lambda: {"sub": "x", "email": "autre@example.com"}
         self.assertEqual(TestClient(app).get("/api/vinted-auto").status_code, 403)
 
+    def test_hundreds_of_cards_at_once(self):
+        ids = [str(uuid4()) for _ in range(250)]
+        self.db["cards"] = [{**self.db["cards"][0], "id": i} for i in ids]
+        self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 250, "skipped": 0})
+        self.assertEqual([i["card_id"] for i in sorted(self.db["vinted_auto_items"], key=lambda i: i["position"])], ids)
+        self.db["vinted_auto_items"][0]["status"] = "publishing"
+        self.assertEqual(self.http.delete("/api/vinted-auto/items").status_code, 204)
+        self.assertEqual([i["status"] for i in self.db["vinted_auto_items"]], ["publishing"])
+
     def test_never_more_than_ten_a_day(self):
         self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 11}).status_code, 422)
         self.assertEqual(self.http.put("/api/vinted-auto/settings", json={"daily_max": 4}).json()["daily_max"], 4)

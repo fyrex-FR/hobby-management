@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUpToLine, Check, ExternalLink, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpToLine, Check, ChevronDown, ExternalLink, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { Modal, Spinner } from '../components/ui';
 import { cdnImg } from '../lib/cdn';
-import { promptDialog, toast } from '../lib/feedback';
+import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
-import { useAdd, useMove, useQueue, useRemove, useSaveCard, useSoirCards, useSwitch } from './useSoir';
-import { filterCards, listingUrl, macOnline, nextRoom, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
+import { useAdd, useClear, useMove, useQueue, useRemove, useSaveCard, useSoirCards, useSwitch } from './useSoir';
+import { filterCards, horizon, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const cartes = (n: number) => `${n} carte${n > 1 ? 's' : ''}`;
@@ -14,7 +14,7 @@ const PAGE = 30;
 /** Miniature légère (~30 Ko au lieu de 300) ; la fiche montre la vraie photo. */
 const thumb = (url: string | null) => url?.replace(/^https:\/\/images\.cardvaults\.app\/([^?]+).*$/, `${import.meta.env.VITE_API_URL ?? ''}/api/vinted-auto/thumb/$1`);
 
-/** Page /soir : choisir les cartes que Scout publiera sur Vinted le soir. Un seul écran, un tap par carte. */
+/** Page /soir : on charge la file en vrac une fois par semaine, Scout la vide à 10 cartes par soir. */
 export default function SoirApp() {
   const { data: queue, error: queueError } = useQueue();
   const { data: cards, error: cardsError } = useSoirCards();
@@ -38,6 +38,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const [limit, setLimit] = useState(PAGE);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [showQueue, setShowQueue] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -48,8 +49,6 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const rankOf = new Map(evenings.flatMap((e) => e.items.map((i, n) => [i.card_id, e.label === 'Ce soir' ? String(n + 1) : e.label === 'Demain' ? 'dem.' : shortDay(e.key)] as const)));
   const shown = useMemo(() => filterCards(cards, search, sort), [cards, search, sort]);
   const free = shown.filter((c) => !itemOf.has(c.id));
-  const room = nextRoom(queue);
-  const fill = Math.min(room.count, free.length);
   const problems = queue.items.filter((i) => i.status === 'check' || i.status === 'failed');
 
   // La suite se charge en approchant du bas : jamais 200 photos d'un coup sur le téléphone.
@@ -70,9 +69,9 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
     else if (item.status !== 'queued') setShowQueue(true);
   }
 
-  function complete() {
-    const picked = free.slice(0, fill).map((c) => c.id);
-    add.mutate(picked, { onSuccess: ({ added }) => toast.success(`${cartes(added)} pour ${room.label}`) });
+  function addBulk(count: number) {
+    setShowBulk(false);
+    add.mutate(free.slice(0, count).map((c) => c.id), { onSuccess: ({ added }) => toast.success(`${cartes(added)} dans la file`) });
   }
 
   const detail = detailId ? byId.get(detailId) : undefined;
@@ -118,12 +117,11 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
             <option value="low">Prix ↑</option>
             <option value="player">Joueur</option>
           </select>
-          <button className="soir-go" disabled={!fill || add.isPending} onClick={complete} aria-label={`Ajouter les ${fill} premières cartes affichées pour ${room.label}`}>
-            +{fill} {room.label}
-          </button>
+          <button className="soir-go" disabled={!free.length || add.isPending} onClick={() => setShowBulk(true)}>En vrac</button>
         </div>
       </div>
 
+      {showBulk && <BulkSheet queue={queue} cards={free} filtered={search.trim()} sort={sort} onAdd={addBulk} onClose={() => setShowBulk(false)} />}
       {showQueue && <QueueSheet queue={queue} byId={byId} onClose={() => setShowQueue(false)} onDetail={(id) => { setShowQueue(false); setDetailId(id); }} />}
       {detail && <DetailSheet key={detail.id} card={detail} item={itemOf.get(detail.id)} onToggle={() => toggle(detail)} onClose={() => setDetailId(null)} />}
     </div>
@@ -144,15 +142,19 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
   const tonight = evenings.find((e) => e.label === 'Ce soir')?.items ?? [];
   const sent = [...queue.published, ...queue.items].filter((i) => ['published', 'publishing', 'check'].includes(i.status) && sameDay(i.claimed_at)).reverse();
   const online = sent.filter((i) => i.status === 'published').length;
-  const later = queue.items.filter((i) => i.status === 'queued').length - tonight.length;
+  const waiting = queue.items.filter((i) => i.status === 'queued').length;
+  const until = horizon(queue);
   const slots: (AutoItem | null)[] = [...sent, ...tonight].slice(0, 10);
   while (slots.length < settings.daily_max) slots.push(null);
 
-  const title = !settings.enabled ? 'En pause' : sent.some((i) => i.status === 'publishing') ? 'Publication en cours' : tonight.length ? `${cartes(tonight.length)} à ${settings.start_hour} h` : online ? 'Fini pour ce soir' : 'Rien ce soir';
-  const sub = [
-    online ? `${online} en ligne aujourd’hui` : !settings.enabled && tonight.length ? `${cartes(tonight.length)} en attente` : null,
-    later > 0 ? `${later} pour la suite` : null,
-  ].filter(Boolean).join(', ') || (settings.enabled ? 'Touche les cartes à publier' : 'Rien ne part tant que c’est éteint');
+  const busy = sent.some((i) => i.status === 'publishing');
+
+  const title = waiting ? `${cartes(waiting)} en file` : 'La file est vide';
+  const sub = !settings.enabled ? (waiting ? 'En pause, rien ne part' : 'Ajoute des cartes, puis allume')
+    : busy ? 'Publication en cours'
+    : tonight.length && until ? `${online ? `${online} en ligne, encore ${tonight.length} ce soir` : `${tonight.length} ce soir à ${settings.start_hour} h${until.evenings > 1 ? `, ${until.until}` : ''}`}`
+    : online ? `${online} en ligne ce soir${until ? `, ${until.until}` : ''}`
+    : waiting && until ? `Reprise demain${until.evenings > 1 ? `, ${until.until}` : ''}` : 'Ajoute des cartes pour les prochains soirs';
 
   return (
     <header className="soir-top">
@@ -181,15 +183,52 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
   );
 }
 
-/* ── La file, soir par soir ───────────────────────────────── */
+/* ── Ajout en vrac ────────────────────────────────────────── */
+
+const SORT_TEXT: Record<Sort, string> = { recent: 'les plus récentes d’abord', high: 'les plus chères d’abord', low: 'les moins chères d’abord', player: 'par joueur' };
+
+function BulkSheet({ queue, cards, filtered, sort, onAdd, onClose }: { queue: AutoQueue; cards: SoirCard[]; filtered: string; sort: Sort; onAdd: (n: number) => void; onClose: () => void }) {
+  const week = queue.settings.daily_max * 7;
+  const choices = [week, 100, cards.length].filter((n, i, all) => n <= cards.length && all.indexOf(n) === i).sort((x, y) => x - y);
+  return (
+    <Modal onClose={onClose} title="Ajouter en vrac" subtitle={`${filtered ? `Recherche « ${filtered} »` : 'Toutes tes cartes à vendre'}, ${SORT_TEXT[sort]}.`}>
+      <div className="space-y-2.5 text-[var(--text-primary)]">
+        {choices.map((n) => {
+          const end = horizon(queue, n);
+          const total = cards.slice(0, n).reduce((sum, c) => sum + (c.price ?? 0), 0);
+          return (
+            <button key={n} className="soir-choice" onClick={() => onAdd(n)}>
+              <span className="text-[19px] font-bold">{n === cards.length ? `Toutes, ${cartes(n)}` : cartes(n)}</span>
+              <span className="text-[15px] text-[var(--text-secondary)]">{euro.format(total)} au total, de quoi tenir {end?.until}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Contrôle : ce qui part, soir par soir, et ce qui est parti ── */
 
 function QueueSheet({ queue, byId, onClose, onDetail }: { queue: AutoQueue; byId: Map<string, SoirCard>; onClose: () => void; onDetail: (id: string) => void }) {
   const move = useMove();
   const remove = useRemove();
+  const clear = useClear();
   const save = useSaveCard();
   const evenings = planEvenings(queue);
+  const [open, setOpen] = useState<string | null>(evenings[0]?.key ?? null);
+  const [tab, setTab] = useState<'next' | 'online'>('next');
   const firstId = evenings[0]?.items[0]?.id;
   const problems = queue.items.filter((i) => i.status === 'check' || i.status === 'failed');
+  const waiting = queue.items.filter((i) => i.status === 'queued');
+  const valueOf = (items: AutoItem[]) => euro.format(items.reduce((sum, i) => sum + (byId.get(i.card_id)?.price ?? 0), 0));
+
+  /** Annonces parties, regroupées par jour. */
+  const days = new Map<string, AutoItem[]>();
+  for (const item of queue.published) {
+    const day = item.finished_at ? new Date(item.finished_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Date inconnue';
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
 
   /** L'annonce était bien partie : on la relie à la carte au lieu de la republier. */
   async function confirmOnline(item: AutoItem) {
@@ -201,15 +240,21 @@ function QueueSheet({ queue, byId, onClose, onDetail }: { queue: AutoQueue; byId
     if (url) save.mutate({ id: item.card_id, vinted_url: url }, { onSuccess: () => { remove.mutate(item.id); toast.success('Carte reliée'); } });
   }
 
+  async function empty() {
+    const ok = await confirmDialog({ title: `Retirer les ${cartes(waiting.length)} de la file ?`, description: 'Les annonces déjà en ligne restent sur Vinted.', confirmLabel: 'Vider la file', danger: true });
+    if (ok) clear.mutate();
+  }
+
   const row = (item: AutoItem, actions: React.ReactNode, note?: string) => {
     const card = byId.get(item.card_id);
+    const skipped = item.status === 'queued' && card && !card.publishable;
     return (
       <div key={item.id} className="soir-row">
         <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => card && onDetail(card.id)}>
-          <span className="h-14 w-[42px] shrink-0 overflow-hidden rounded-md bg-[var(--bg-elevated)]">{card?.front && <img src={thumb(card.front)} alt="" className="h-full w-full scale-[1.3] object-cover" />}</span>
+          <span className="h-14 w-[42px] shrink-0 overflow-hidden rounded-md bg-[var(--bg-elevated)]">{card?.front && <img src={thumb(card.front)} alt="" loading="lazy" className="h-full w-full scale-[1.3] object-cover" />}</span>
           <span className="min-w-0">
             <span className="block truncate text-[16px] font-semibold">{card?.player ?? 'Carte supprimée'}</span>
-            <span className="block truncate text-[14px] text-[var(--text-secondary)]">{note ?? (card ? `${euro.format(card.price ?? 0)}, ${metaOf(card)}` : '')}</span>
+            <span className="block truncate text-[14px] text-[var(--text-secondary)]">{skipped ? 'Plus à vendre, sera sautée' : note ?? (card ? `${euro.format(card.price ?? 0)}, ${metaOf(card)}` : '')}</span>
           </span>
         </button>
         {actions}
@@ -218,8 +263,8 @@ function QueueSheet({ queue, byId, onClose, onDetail }: { queue: AutoQueue; byId
   };
 
   return (
-    <Modal onClose={onClose} title="La file" subtitle="La première carte de la liste part en premier.">
-      <div className="space-y-6 text-[var(--text-primary)]">
+    <Modal onClose={onClose} title="Contrôle" subtitle={waiting.length ? `${cartes(waiting.length)} en file, ${valueOf(waiting)}` : 'Rien en attente'}>
+      <div className="space-y-5 text-[var(--text-primary)]">
         {problems.length > 0 && (
           <section>
             <h3 className="text-[17px] font-bold">À vérifier</h3>
@@ -237,24 +282,54 @@ function QueueSheet({ queue, byId, onClose, onDetail }: { queue: AutoQueue; byId
             ))}
           </section>
         )}
-        {evenings.map((evening) => (
-          <section key={evening.key}>
-            <h3 className="text-[17px] font-bold first-letter:uppercase">{evening.label}</h3>
-            {evening.items.map((item) => row(item, (
-              <span className="flex">
-                <button className="soir-icon" disabled={item.id === firstId || item.id.startsWith('tmp-')} aria-label="Passer en premier" onClick={() => move.mutate({ id: item.id, action: 'first' })}><ArrowUpToLine size={19} /></button>
-                <button className="soir-icon" disabled={item.id.startsWith('tmp-')} aria-label="Retirer" onClick={() => remove.mutate(item.id)}><X size={20} /></button>
-              </span>
-            )))}
-          </section>
-        ))}
-        {evenings.length === 0 && problems.length === 0 && <p className="py-4 text-[16px] text-[var(--text-secondary)]">La file est vide. Touche des cartes pour les ajouter.</p>}
-        {queue.published.length > 0 && (
-          <section>
-            <h3 className="text-[17px] font-bold">Déjà en ligne</h3>
-            {queue.published.map((item) => row(item, item.vinted_url && <a className="soir-icon" href={item.vinted_url} target="_blank" rel="noopener noreferrer" aria-label="Ouvrir sur Vinted"><ExternalLink size={18} /></a>,
-              item.finished_at ? new Date(item.finished_at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''))}
-          </section>
+
+        <div className="soir-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'next'} onClick={() => setTab('next')}>À venir</button>
+          <button role="tab" aria-selected={tab === 'online'} onClick={() => setTab('online')}>En ligne</button>
+        </div>
+
+        {tab === 'next' && (
+          <div>
+            {evenings.map((evening) => {
+              const isOpen = open === evening.key;
+              return (
+                <section key={evening.key} className="border-b border-[var(--border)]">
+                  <button className="soir-evening" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : evening.key)}>
+                    <span className="flex w-full items-center gap-2">
+                      <b className="flex-1 text-[17px] first-letter:uppercase">{evening.label}</b>
+                      <span className="text-[15px] text-[var(--text-secondary)]">{cartes(evening.items.length)}, {valueOf(evening.items)}</span>
+                      <ChevronDown size={18} className={`text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    </span>
+                    {!isOpen && (
+                      <span className="soir-windows !mt-2">
+                        {evening.items.map((i) => <span key={i.id} className="soir-window">{byId.get(i.card_id)?.front && <img src={thumb(byId.get(i.card_id)!.front)} alt="" loading="lazy" />}</span>)}
+                      </span>
+                    )}
+                  </button>
+                  {isOpen && evening.items.map((item) => row(item, (
+                    <span className="flex">
+                      <button className="soir-icon" disabled={item.id === firstId || item.id.startsWith('tmp-')} aria-label="Passer en premier" onClick={() => move.mutate({ id: item.id, action: 'first' })}><ArrowUpToLine size={19} /></button>
+                      <button className="soir-icon" disabled={item.id.startsWith('tmp-')} aria-label="Retirer" onClick={() => remove.mutate(item.id)}><X size={20} /></button>
+                    </span>
+                  )))}
+                </section>
+              );
+            })}
+            {evenings.length === 0 && <p className="py-4 text-[16px] text-[var(--text-secondary)]">La file est vide. « En vrac » la remplit pour la semaine.</p>}
+            {waiting.length > 1 && <button className="soir-big mt-4 w-full" disabled={clear.isPending} onClick={empty}>Vider la file</button>}
+          </div>
+        )}
+
+        {tab === 'online' && (
+          <div className="space-y-4">
+            {[...days].map(([day, items]) => (
+              <section key={day}>
+                <h3 className="flex justify-between gap-2 text-[17px] font-bold"><span className="first-letter:uppercase">{day}</span><span className="text-[15px] font-normal text-[var(--text-secondary)]">{cartes(items.length)}, {valueOf(items)}</span></h3>
+                {items.map((item) => row(item, item.vinted_url && <a className="soir-icon" href={item.vinted_url} target="_blank" rel="noopener noreferrer" aria-label="Ouvrir sur Vinted"><ExternalLink size={18} /></a>))}
+              </section>
+            ))}
+            {days.size === 0 && <p className="py-4 text-[16px] text-[var(--text-secondary)]">Aucune annonce partie pour l’instant.</p>}
+          </div>
         )}
       </div>
     </Modal>

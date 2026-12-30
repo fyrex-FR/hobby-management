@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
 import { vintedText } from '../lib/vintedDraft';
-import { filterCards, listingUrl, macOnline, nextRoom, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
+import { filterCards, horizon, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type AutoStatus, type SoirCard } from './vintedAuto';
 
 const item = (n: number, status: AutoStatus = 'queued', claimed_at: string | null = null): AutoItem =>
   ({ id: `i${n}`, card_id: `c${n}`, status, position: n, vinted_url: null, error: null, claimed_at, finished_at: null, created_at: '' });
@@ -25,14 +25,13 @@ describe('Vinted du soir', () => {
     expect(planEvenings(queue([item(1)], [item(2, 'published', '2026-12-30T18:00:00Z')], 1), new Date('2026-12-30T18:30:00Z'))[0].label).toBe('Demain');
   });
 
-  it('dit combien de places restent, et pour quel soir', () => {
+  it('dit jusqu’à quand la file tient', () => {
     const noon = new Date('2026-12-30T12:00:00Z');
     const n = (k: number) => queue(Array.from({ length: k }, (_, i) => item(i)));
-    expect(nextRoom(n(0), noon)).toEqual({ label: 'ce soir', count: 10 });
-    expect(nextRoom(n(7), noon)).toEqual({ label: 'ce soir', count: 3 });
-    expect(nextRoom(n(10), noon)).toEqual({ label: 'demain', count: 10 });
-    expect(nextRoom(n(14), noon)).toEqual({ label: 'demain', count: 6 });
-    expect(nextRoom(queue([], [item(1, 'published', '2026-12-30T18:00:00Z')]), new Date('2026-12-30T18:30:00Z'))).toEqual({ label: 'ce soir', count: 9 });
+    expect(horizon(n(0), 0, noon)).toBeNull();
+    expect(horizon(n(7), 0, noon)).toEqual({ evenings: 1, until: 'jusqu’à ce soir' });
+    expect(horizon(n(0), 100, noon)).toEqual({ evenings: 10, until: 'jusqu’au vendredi 8 janvier' });
+    expect(horizon(n(95), 10, noon)).toEqual({ evenings: 11, until: 'jusqu’au samedi 9 janvier' });
   });
 
   it('cherche sans accents et trie', () => {

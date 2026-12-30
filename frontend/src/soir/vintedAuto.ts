@@ -66,17 +66,6 @@ export function filterCards(cards: SoirCard[], search: string, sort: Sort): Soir
   return list.sort(by[sort]);
 }
 
-/** Places libres dans la prochaine soirée incomplète, pour le bouton « Compléter ». */
-export function nextRoom(queue: AutoQueue, now = new Date()): { label: string; count: number } {
-  const evenings = planEvenings(queue, now);
-  const lastEvening = evenings[evenings.length - 1];
-  const probe = planEvenings({ ...queue, items: [...queue.items, { status: 'queued' } as AutoItem] }, now);
-  const target = probe[probe.length - 1];
-  const capacity = eveningCapacity(queue, target.key, now);
-  const used = lastEvening?.key === target.key ? lastEvening.items.length : 0;
-  return { label: target.label.toLowerCase(), count: capacity - used };
-}
-
 const parisDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
 const parisHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' });
 
@@ -104,7 +93,7 @@ export function planEvenings(queue: AutoQueue, now = new Date()): Evening[] {
   for (let day = 0, i = 0; i < waiting.length; day++, left = max) {
     if (left === 0) continue;
     const date = new Date(noon + day * 86400000);
-    const label = day === 0 ? 'Ce soir' : day === 1 ? 'Demain' : date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const label = day === 0 ? 'Ce soir' : day === 1 ? 'Demain' : longDay(parisDay.format(date));
     evenings.push({ key: parisDay.format(date), label, items: waiting.slice(i, i + left) });
     i += left;
   }
@@ -120,4 +109,17 @@ export function macOnline(lastSeen: string | null, now = new Date()): boolean {
 export function listingUrl(value: string): string | null {
   const m = value.trim().match(/^https:\/\/(?:www\.)?vinted\.fr(\/items\/\d+(?:-[^/?#\s]+)?)\/?(?:[?#]\S*)?$/);
   return m ? `https://www.vinted.fr${m[1]}` : null;
+}
+
+/** Combien de soirs, et jusqu'à quel jour, si on ajoute `extra` cartes à la file. */
+export function horizon(queue: AutoQueue, extra = 0, now = new Date()): { evenings: number; until: string } | null {
+  const added = Array.from({ length: extra }, () => ({ status: 'queued' }) as AutoItem);
+  const plan = planEvenings({ ...queue, items: [...queue.items, ...added] }, now);
+  if (!plan.length) return null;
+  const last = plan[plan.length - 1];
+  return { evenings: plan.length, until: last.label === 'Ce soir' || last.label === 'Demain' ? `jusqu’à ${last.label.toLowerCase()}` : `jusqu’au ${longDay(last.key)}` };
+}
+
+function longDay(key: string): string {
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
