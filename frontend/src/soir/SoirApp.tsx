@@ -4,6 +4,7 @@ import { Modal, Spinner } from '../components/ui';
 import { cdnImg } from '../lib/cdn';
 import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
+import { Checks } from './Checks';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
 import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
 
@@ -103,6 +104,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   return (
     <div className="soir" data-paused={!queue.settings.enabled}>
       <Header queue={queue} evenings={evenings} problems={problems.length} byId={byId} onOpen={() => setShowQueue(true)} />
+      <Checks />
 
       <div ref={scroller} className="soir-scroll">
         <div className="soir-col">

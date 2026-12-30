@@ -130,7 +130,8 @@ async def create_run(body: RunRequest, user_id: str = Depends(agent_user_id)):
 
 @router.get("/pricing-runs")
 async def list_runs(status: Optional[str] = None, user: dict = Depends(require_admin)):
-    params = {"select": "*", "user_id": f"eq.{user['sub']}", "order": "created_at.desc", "limit": "200"}
+    # « ebay-check » : propositions traitées dans la page /soir, pas ici.
+    params = {"select": "*", "model": "neq.ebay-check", "user_id": f"eq.{user['sub']}", "order": "created_at.desc", "limit": "200"}
     if status:
         params["status"] = f"eq.{status}"
     async with httpx.AsyncClient() as client:

@@ -70,6 +70,23 @@ class VintedAutoTest(unittest.TestCase):
     def _report(self, item, **body):
         return self.http.post(f"/api/extension/vinted-auto/items/{item['id']}/result", json=body)
 
+    def test_confirming_a_version_renames_and_keeps_old_price(self):
+        run = str(uuid4())
+        self.db["cards"][0]["parallel_name"] = "Silver"
+        self.db["pricing_runs"] = [{"id": run, "user_id": USER, "card_id": C1, "model": "ebay-check", "status": "pending",
+                                    "proposed_price": 9, "kept": [{"parallel": "Red Ice", "old_parallel": "Silver"}]}]
+        self.assertEqual(self.http.get("/api/vinted-auto/checks").json()[0]["proposed"], "Red Ice")
+        self.assertEqual(self.http.post(f"/api/vinted-auto/checks/{run}", json={"ok": True}).status_code, 204)
+        card, row = self.db["cards"][0], self.db["pricing_runs"][0]
+        self.assertEqual((card["parallel_name"], card["price"], row["old_price"], row["status"]), ("Red Ice", 9, 5, "accepted"))
+        self.assertEqual(self.http.post(f"/api/vinted-auto/checks/{run}", json={"ok": True}).status_code, 409)
+
+    def test_refusing_a_version_changes_nothing(self):
+        run = str(uuid4())
+        self.db["pricing_runs"] = [{"id": run, "user_id": USER, "card_id": C1, "model": "ebay-check", "status": "pending", "kept": [{}]}]
+        self.assertEqual(self.http.post(f"/api/vinted-auto/checks/{run}", json={"ok": False}).status_code, 204)
+        self.assertEqual((self.db["cards"][0]["price"], self.db["pricing_runs"][0]["status"]), (5, "rejected"))
+
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
         self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 1, "skipped": 3})

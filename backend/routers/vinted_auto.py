@@ -111,6 +111,61 @@ async def thumb(path: str = Path(pattern=PHOTO_PATH)):
     return Response(small, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
+@router.get("/vinted-auto/checks")
+async def get_checks(user: dict = Depends(require_admin)):
+    """Versions proposées par la lecture eBay, à confirmer une par une. Les plus chères d'abord."""
+    runs = await extension._rest("GET", "pricing_runs", params={
+        "user_id": f"eq.{user['sub']}", "model": "eq.ebay-check", "status": "eq.pending",
+        "select": "id,card_id,kept,proposed_price", "limit": "1000"}) or []
+    cards = {c["id"]: c for c in await _by_ids("cards", "id", [r["card_id"] for r in runs], {
+        "user_id": f"eq.{user['sub']}", "status": "eq.a_vendre", "select": VINTED_QUEUE_FIELDS})}
+    out = []
+    for run in runs:
+        card, info = cards.get(run["card_id"]), run["kept"][0]
+        if not card:
+            continue
+        out.append({
+            "id": run["id"], "player": card.get("player"), "numbered": card.get("numbered"),
+            "set_name": card.get("set_name"), "front": card.get("image_front_url"), "back": card.get("image_back_url"),
+            "current": card.get("parallel_name") or "Base", "proposed": info["parallel"], "image": info.get("img"),
+            "price": listing_price(card), "new_price": run.get("proposed_price"), "sales": info.get("sales"),
+        })
+    return sorted(out, key=lambda c: -float(c["price"] or 0))
+
+
+class CheckAnswer(BaseModel):
+    ok: bool
+
+
+@router.post("/vinted-auto/checks/{run_id}", status_code=204)
+async def answer_check(run_id: UUID, body: CheckAnswer, user: dict = Depends(require_admin)):
+    mine = {"user_id": f"eq.{user['sub']}"}
+    run_filter = {**mine, "id": f"eq.{run_id}", "model": "eq.ebay-check", "status": "eq.pending"}
+    runs = await extension._rest("GET", "pricing_runs", params={**run_filter, "select": "*"})
+    if not runs:
+        raise HTTPException(status_code=409, detail="Déjà traitée")
+    run, info, now = runs[0], runs[0]["kept"][0], _iso(_now())
+    if not body.ok:
+        await extension._rest("PATCH", "pricing_runs", params=run_filter, json={"status": "rejected", "decided_at": now})
+        return
+    card_filter = {**mine, "id": f"eq.{run['card_id']}"}
+    cards = await extension._rest("GET", "cards", params={**card_filter, "select": "parallel_name,price,vinted_price,status"})
+    card = cards[0] if cards else None
+    # La fiche a pu changer depuis la proposition : on ne l'écrase pas.
+    if not card or card["status"] != "a_vendre" or (card.get("parallel_name") or "Base") not in (info["old_parallel"], info["parallel"]):
+        raise HTTPException(status_code=409, detail="La carte a changé depuis la proposition")
+    # L'ancien prix est noté avant toute écriture sur la carte.
+    if run.get("old_price") is None and run.get("old_vinted_price") is None:
+        await extension._rest("PATCH", "pricing_runs", params=run_filter,
+                              json={"old_price": card.get("price"), "old_vinted_price": card.get("vinted_price")})
+    changes = {"parallel_name": info["parallel"]}
+    if run.get("proposed_price") is not None:
+        changes.update(price=run["proposed_price"], vinted_price=run["proposed_price"])
+    await extension._rest("PATCH", "cards", params=card_filter, json=changes)
+    await extension._rest("PATCH", "pricing_runs", params=run_filter,
+                          json={"status": "accepted", "model": "ebay-price-guide", "decided_at": now})
+
+
 class QueueAdd(BaseModel):
     card_ids: list[UUID] = Field(min_length=1, max_length=1000)
 
