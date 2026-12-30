@@ -92,6 +92,14 @@ async function autoFailed(tabId, error) {
   await autoFinish(session, { state: "failed", error });
 }
 
+/** Vinted affiche une erreur de saisie et reste sur le formulaire : l'envoi n'a pas eu lieu. */
+async function autoRejected(tabId, error) {
+  const session = await vintedSession();
+  if (!session?.auto || session.tabId !== tabId || !session.submittedAt) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab?.url && CVVinted.isNewItemUrl(tab.url)) await autoFinish(session, { state: "failed", error }, { keepTab: true });
+}
+
 function autoPublished(session, url) {
   return autoFinish(session, { state: "published", url });
 }

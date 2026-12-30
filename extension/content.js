@@ -543,6 +543,13 @@
       .filter((el) => isVisible(el) && !el.closest(`#${SUCCESS_BANNER_ID}`) && PUBLISH_LABELS.includes(normalizeText(el.textContent)));
   }
 
+  /** Message de Vinted sous le champ prix, ou null. Sa présence veut dire que rien n'a été envoyé. */
+  function priceError() {
+    const el = Array.from(document.querySelectorAll("div, span, p"))
+      .find((e) => !e.children.length && /champ prix|prix doit/i.test(e.textContent) && isVisible(e));
+    return el ? el.textContent.trim() : null;
+  }
+
   /** Raison de ne pas publier, ou null si l'annonce est complète. */
   function publishBlocker(pending, { uploaded, conditionOk, priceOk }) {
     const fields = findVintedFields();
@@ -550,6 +557,7 @@
     if (fields.title.value.trim() !== String(pending.title).trim()) return "Titre mal rempli";
     if (!fields.description.value.trim()) return "Description vide";
     if (!priceOk || CVVintedFill.readPrice(fields.price) !== Number(pending.price)) return "Prix mal rempli";
+    if (priceError()) return `Vinted n'a pas pris le prix : ${priceError()}`;
     if (!uploaded || countPhotoPreviews() < pending.photos.length) return "Photos non envoyées";
     if (!queryFirst(['input[name="category"]'])?.value) return "Catégorie non trouvée par Vinted";
     if (!conditionOk) return "État non rempli";
@@ -569,7 +577,11 @@
     }
     // Le service worker note le départ AVANT le clic : en cas de doute ensuite, la carte n'est jamais republiée.
     const go = await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SUBMITTING" }).catch(() => null);
-    if (go?.ok) buttons[0].click();
+    if (!go?.ok) return;
+    buttons[0].click();
+    await delay(5000);
+    const refused = priceError();
+    if (refused) await chrome.runtime.sendMessage({ type: "VINTED_AUTO_REJECTED", error: `Vinted a refusé l'annonce : ${refused}` }).catch(() => {});
   }
 
   const SUBMIT_LABELS = ["ajouter", "publier", "mettre en ligne", "upload"];

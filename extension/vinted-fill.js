@@ -92,9 +92,13 @@
   async function setPrice(element, value, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
     const expected = Number(String(value ?? "").replace(",", "."));
     for (const candidate of priceCandidates(value)) {
+      // Fenêtre Chrome sans le focus : les signaux « entrée / sortie du champ » peuvent ne pas partir.
+      element.focus();
+      element.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       clear(element);
       typeText(element, candidate);
       element.dispatchEvent(new Event("change", { bubbles: true }));
+      element.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
       element.blur();
       element.dispatchEvent(new Event("blur", { bubbles: false }));
       await wait(150);
