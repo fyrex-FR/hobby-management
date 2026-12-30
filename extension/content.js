@@ -574,6 +574,14 @@
       await delay(1500);
     };
     await retypePrice();
+    // Vinted devine parfois une autre marque (« Pokémon ») : on la repose, et on ne publie pas si elle ne tient pas.
+    const wantedBrand = normalizeText(pending.brand || "");
+    const brandOk = () => !wantedBrand || normalizeText(queryFirst(['input[name="brand"]', 'input[id="brand"]'])?.value) === wantedBrand;
+    if (!brandOk()) await selectBrand(pending.brand);
+    if (!brandOk()) {
+      await chrome.runtime.sendMessage({ type: "VINTED_AUTO_FAILED", error: "Marque mal remplie" }).catch(() => {});
+      return;
+    }
     const buttons = publishButtons();
     const reason = publishBlocker(pending, checks)
       || (buttons.length !== 1 ? "Bouton « Mettre en ligne » introuvable" : null)
@@ -743,8 +751,14 @@
     if (/^\/member\/\d+/.test(location.pathname)) {
       if (profileScannedFor === location.href) return;
       profileScannedFor = location.href;
-      const listings = await profileListings();
-      chrome.runtime.sendMessage({ type: "VINTED_PROFILE_LISTINGS", url: location.href, listings }).catch(() => {});
+      // La nouvelle annonce met parfois quelques secondes à apparaître : on relit le profil plusieurs fois.
+      // Le service worker ignore ces lectures dès que l'annonce est associée.
+      const profileUrl = location.href;
+      for (let attempt = 0; attempt < 6 && location.href === profileUrl; attempt++) {
+        if (attempt) await delay(10000);
+        const listings = await profileListings();
+        chrome.runtime.sendMessage({ type: "VINTED_PROFILE_LISTINGS", url: profileUrl, listings }).catch(() => {});
+      }
       return;
     }
     if (!location.pathname.includes("/items/new")) return;
