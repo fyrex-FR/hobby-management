@@ -217,24 +217,33 @@
     });
   }
 
-  async function selectBrand(brand) {
-    const normalizedBrand = String(brand || "").trim();
-    if (!normalizedBrand) return;
+  /** Élément visible dont le texte est exactement `label` (le plus profond, pas un bloc parent). */
+  function findExactText(label) {
+    const wanted = normalizeText(label);
+    return Array.from(document.querySelectorAll("div, span, li, p, h2, h3, h4, label"))
+      .find((el) => el.childElementCount === 0 && normalizeText(el.textContent) === wanted && isVisible(el));
+  }
 
-    const brandDropdown = await waitForElement(() => findClickableByLabel(["Marque"]), 7000).catch(() => null);
-    if (!brandDropdown) return;
-    clickWithEvents(brandDropdown);
+  async function selectBrand(brand) {
+    const wanted = String(brand || "").trim();
+    if (!wanted) return;
+    const brandInput = queryFirst(['input[name="brand"]', 'input[id="brand"]']);
+    // Vinted devine souvent la marque tout seul : ne pas y retoucher.
+    if (normalizeText(brandInput?.value) === normalizeText(wanted)) return;
+
+    const dropdown = brandInput || findClickableByLabel(["Marque"]);
+    if (!dropdown) return;
+    clickWithEvents(dropdown);
     await delay(ACTION_DELAY_MS);
 
-    const brandSearchInput = await waitForElement(
+    const searchInput = await waitForElement(
       () => findTextInputByLabel(["Trouver une marque", "Rechercher une marque", "Chercher une marque"]),
-      5000
+      3000
     ).catch(() => null);
-    if (brandSearchInput) { setInputValue(brandSearchInput, normalizedBrand); await delay(ACTION_DELAY_MS); }
+    if (searchInput) { setInputValue(searchInput, wanted); await delay(ACTION_DELAY_MS); }
 
-    const brandOption = await waitForElement(() => findClickableByLabel([normalizedBrand]), 7000).catch(() => null);
-    if (!brandOption) return;
-    clickWithEvents(brandOption);
+    const option = await waitForElement(() => findExactText(wanted), 4000).catch(() => null);
+    if (option) clickWithEvents(option);
     await delay(ACTION_DELAY_MS);
   }
 
@@ -253,12 +262,10 @@
   async function selectCondition() {
     const wanted = normalizeText(CONDITION_LABEL);
     const chosen = () => normalizeText(findConditionInput()?.value) === wanted;
-    const findOption = () => Array.from(document.querySelectorAll("div, span, li, p, h2, h3, h4, label"))
-      .find((el) => el.childElementCount === 0 && normalizeText(el.textContent) === wanted && isVisible(el));
+    const findOption = () => findExactText(CONDITION_LABEL);
 
     for (let attempt = 0; attempt < 2 && !chosen(); attempt++) {
-      // Le champ n'apparaît qu'une fois la catégorie trouvée par Vinted.
-      const input = await waitForElement(findConditionInput, 7000).catch(() => null);
+      const input = findConditionInput();
       if (!input) return false;
       if (!findOption()) clickWithEvents(input);
       const option = await waitForElement(findOption, 4000).catch(() => null);
@@ -269,6 +276,9 @@
   }
 
   async function applyVintedSelections(pending) {
+    // Marque et état n'apparaissent qu'une fois la catégorie devinée par Vinted, après l'envoi des photos.
+    await waitForElement(findConditionInput, 20000).catch(() => null);
+    await delay(ACTION_DELAY_MS);
     await selectBrand(pending?.brand || "");
     return { conditionOk: await selectCondition() };
   }
@@ -502,21 +512,18 @@
     // remplit quand même le reste et on indique le prix à saisir.
     const priceText = await CVVintedFill.setPrice(fields.price, pending.price);
     const priceShown = String(Number(pending.price || 0).toFixed(2)).replace(".", ",").replace(/,00$/, "");
-    const { conditionOk } = await applyVintedSelections(pending);
-    const reminder = conditionOk ? "" : ` — état à choisir : ${CONDITION_LABEL}`;
 
-    if (Array.isArray(pending.photos) && pending.photos.length > 0) {
-      await delay(800);
-      const uploaded = await tryAutoUploadPhotos(pending.photos, pending.title);
-      if (uploaded) {
-        showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie + photos ajoutées ✓${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
-      } else {
-        showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie ✓ — glissez les photos depuis le bandeau${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
-        showPhotosBanner(pending.photos, pending.title);
-      }
-    } else {
-      showBanner({ id: SUCCESS_BANNER_ID, text: `Carte pré-remplie ✓${reminder}`, background: "#16a34a", color: "#ffffff", top: 12 });
-    }
+    // Les photos d'abord : c'est leur envoi qui fait apparaître marque et état.
+    const hasPhotos = Array.isArray(pending.photos) && pending.photos.length > 0;
+    const uploaded = hasPhotos && await tryAutoUploadPhotos(pending.photos, pending.title);
+    const { conditionOk } = await applyVintedSelections(pending);
+
+    const reminder = conditionOk ? "" : ` — état à choisir : ${CONDITION_LABEL}`;
+    const text = !hasPhotos ? "Carte pré-remplie ✓"
+      : uploaded ? "Carte pré-remplie + photos ajoutées ✓"
+      : "Carte pré-remplie ✓ — glissez les photos depuis le bandeau";
+    showBanner({ id: SUCCESS_BANNER_ID, text: text + reminder, background: "#16a34a", color: "#ffffff", top: 12 });
+    if (hasPhotos && !uploaded) showPhotosBanner(pending.photos, pending.title);
 
     if (!priceText) {
       showBanner({ id: PRICE_BANNER_ID, text: `Prix à saisir à la main : ${priceShown} €`, background: "#f59e0b", color: "#111827", top: 64 });
