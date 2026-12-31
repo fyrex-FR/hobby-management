@@ -35,6 +35,12 @@ html[data-app='soir'] body { font-family: ui-rounded, 'SF Pro Rounded', 'Geist',
 .soir-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .soir-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; padding-block: 4px 20px; }
 @media (min-width: 560px) { .soir-grid { grid-template-columns: repeat(4, 1fr); } }
+/* PC : toute la largeur utile, des colonnes de taille confortable. L'en-tête reste compact. */
+@media (min-width: 900px) {
+  .soir .soir-col, .soir .soir-teams { max-width: 1200px; }
+  .soir-windows { max-width: 640px; margin-inline: auto; }
+  .soir-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+}
 
 .soir-team { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; margin-inline: -14px; padding: 8px 14px; background: var(--bg-primary); }
 .soir-team-add { flex: none; height: 44px; padding-inline: 16px; border-radius: 13px; background: var(--bg-elevated); color: var(--accent-text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
