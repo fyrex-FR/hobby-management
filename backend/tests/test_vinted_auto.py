@@ -1,3 +1,5 @@
+from fastapi import HTTPException
+import asyncio
 import unittest
 from uuid import uuid4
 
@@ -20,6 +22,7 @@ def _match(row, params):
         if op == "eq" and str(have) != val: return False
         if op == "in" and str(have) not in val[1:-1].split(","): return False
         if op == "gt" and not (have and have > val): return False
+        if cond == "is.true" and have is not True: return False
         if cond == "is.null" and have is not None: return False
         if cond == "not.is.null" and have is None: return False
     return True
@@ -59,7 +62,7 @@ class VintedAutoTest(unittest.TestCase):
         app = FastAPI()
         app.include_router(vinted_auto.router, prefix="/api")
         app.dependency_overrides[extension.current_extension_user] = lambda: {"sub": USER}
-        app.dependency_overrides[vinted_auto.require_admin] = lambda: {"sub": USER}
+        app.dependency_overrides[vinted_auto.require_soir] = lambda: {"sub": USER}
         self.http = TestClient(app)
 
     def _publishing(self):
@@ -97,6 +100,17 @@ class VintedAutoTest(unittest.TestCase):
         self.db["pricing_runs"] = [{"id": run, "user_id": USER, "card_id": C1, "model": "ebay-check", "status": "pending", "kept": [{}]}]
         self.assertEqual(self.http.post(f"/api/vinted-auto/checks/{run}", json={"ok": False}).status_code, 204)
         self.assertEqual((self.db["cards"][0]["price"], self.db["pricing_runs"][0]["status"]), (5, "rejected"))
+
+    def test_access_is_owner_or_opened_account(self):
+        other = {"sub": USER, "email": "pote@example.com"}
+        with self.assertRaises(HTTPException) as refused:
+            asyncio.run(vinted_auto.require_soir(other))
+        self.assertEqual(refused.exception.status_code, 403)
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "allowed": False}]
+        with self.assertRaises(HTTPException):
+            asyncio.run(vinted_auto.require_soir(other))
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "allowed": True}]
+        self.assertEqual(asyncio.run(vinted_auto.require_soir(other)), other)
 
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]

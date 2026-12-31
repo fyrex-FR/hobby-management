@@ -58,13 +58,14 @@ def _team_slug(team: Optional[str]) -> str:
     return NBA_TEAM_SLUGS.get(normalized) or normalize_hashtag(team)
 
 
-def build_hashtags(player: Optional[str] = None, team: Optional[str] = None, series: Optional[str] = None) -> list[str]:
+def build_hashtags(player: Optional[str] = None, team: Optional[str] = None, series: Optional[str] = None,
+                   prefix: str = "fyrex") -> list[str]:
     slugs = [s for s in (normalize_hashtag(player), _team_slug(team), normalize_hashtag(series)) if s]
-    return [f"#fyrex_{s}" for s in dict.fromkeys(slugs)]
+    return [f"#{prefix}_{s}" for s in dict.fromkeys(slugs)]
 
 
-def add_hashtags(description: str, player=None, team=None, series=None) -> str:
-    tags = build_hashtags(player, team, series)
+def add_hashtags(description: str, player=None, team=None, series=None, prefix: str = "fyrex") -> str:
+    tags = build_hashtags(player, team, series, prefix) if prefix else []
     if not tags:
         return description
     return "\n".join([description, "", HASHTAG_INTRO, " ".join(tags)])
@@ -92,7 +93,23 @@ def _card_number(value: Optional[str]) -> str:
     return f"#{number}" if number else ""
 
 
-def build_draft(card: dict) -> dict:
+def render_template(template: str, values: dict) -> str:
+    """Remplace les {variables}. Une ligne dont toutes les variables sont vides disparaît."""
+    out = []
+    for line in template.splitlines():
+        names = [n for n in re.findall(r"\{(\w+)\}", line) if n in values]
+        if names and not any(values[n] for n in names):
+            continue
+        # Un hashtag dont la variable est vide (« #moi_ ») n'a pas de sens.
+        for name in names:
+            if not values[name]:
+                line = re.sub(r"#\w*\{" + name + r"\}", "", line)
+        line = re.sub(r"\{(\w+)\}", lambda m: str(values.get(m[1], m[0]) or ""), line)
+        out.append(re.sub(r"  +", " ", line).strip(" ,"))
+    return "\n".join(out).strip()
+
+
+def build_draft(card: dict, template: Optional[str] = None, prefix: Optional[str] = "fyrex") -> dict:
     parallel = card.get("parallel_name")
     if parallel == "Base":
         parallel = None
@@ -114,10 +131,20 @@ def build_draft(card: dict) -> dict:
         f"Gradée {card['grading_company']} {card['grading_grade']}" if card.get("grading_company") and card.get("grading_grade") else None,
         f"État : {card['condition_notes']}" if card.get("condition_notes") else None,
     ]
-    description = add_hashtags(
-        "\n".join(l for l in lines if l),
-        player=card.get("player"), team=card.get("team"), series=card.get("set_name") or card.get("brand"),
-    )
+    series = card.get("set_name") or card.get("brand")
+    if template:
+        graded = card.get("grading_company") and card.get("grading_grade")
+        description = render_template(template, {
+            "joueur": card.get("player"), "equipe": team, "produit": product, "annee": card.get("year"),
+            "insert": card.get("insert_name"), "version": parallel, "numero": _card_number(card.get("card_number")),
+            "tirage": card.get("numbered"), "rookie": "Rookie card" if card.get("is_rookie") else None,
+            "grade": f"{card['grading_company']} {card['grading_grade']}" if graded else None,
+            "etat": card.get("condition_notes"), "joueur_tag": normalize_hashtag(card.get("player")),
+            "equipe_tag": _team_slug(card.get("team")), "serie_tag": normalize_hashtag(series),
+        })
+    else:
+        description = add_hashtags("\n".join(l for l in lines if l), player=card.get("player"),
+                                   team=card.get("team"), series=series, prefix=prefix)
     return {"title": title, "description": description, "price": listing_price(card) or 0, "brand": card.get("brand") or ""}
 
 

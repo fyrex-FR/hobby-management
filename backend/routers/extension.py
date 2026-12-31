@@ -352,6 +352,13 @@ async def attach_vinted_listing(
     return {"card_id": card_id, "vinted_url": body.url, "status": status}
 
 
+async def _draft_style(user_id: str) -> dict:
+    rows = await _rest("GET", "vinted_auto_settings", params={
+        "user_id": f"eq.{user_id}", "select": "description_template,hashtag_prefix", "limit": "1"})
+    row = rows[0] if rows else {}
+    return {"template": row.get("description_template"), "prefix": row.get("hashtag_prefix")}
+
+
 VINTED_QUEUE_FIELDS = (
     "id,status,player,team,year,brand,set_name,insert_name,parallel_name,card_number,numbered,"
     "is_rookie,card_type,condition_notes,grading_company,grading_grade,image_front_url,image_back_url,price,vinted_price,created_at"
@@ -388,7 +395,7 @@ async def vinted_queue(user: dict = Depends(current_extension_user)):
             "image_front_url": card.get("image_front_url"),
             "image_back_url": card.get("image_back_url"),
             "price": price if price and price > 0 else None,
-            "draft": build_draft(card),
+            "draft": build_draft(card, **await _draft_style(user["sub"])),
             "ebay_query": ebay_sold_query(card),
         })
     return out

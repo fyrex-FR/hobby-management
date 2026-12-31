@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from services.vinted_draft import build_draft, listing_price
 from . import extension
-from .admin import require_admin
+from .admin import ADMIN_EMAIL
+from .auth import current_user
 from .upload import R2_PUBLIC_URL
 from .extension import VINTED_QUEUE_FIELDS, _iso, _now, canonical_vinted_url, current_extension_user
 
@@ -26,7 +27,8 @@ router = APIRouter(tags=["vinted-auto"])
 # Identifiants par requête : au-delà, l'adresse PostgREST devient trop longue.
 CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
-DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None}
+DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None,
+            "description_template": None, "hashtag_prefix": None}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
 
@@ -52,8 +54,43 @@ async def _save_settings(user_id: str, changes: dict) -> dict:
     return {k: rows[0].get(k) for k in DEFAULTS}
 
 
+async def require_soir(user: dict = Depends(current_user)) -> dict:
+    """Le propriétaire de l'appli, ou un compte à qui l'accès a été ouvert en base."""
+    if user.get("email") != ADMIN_EMAIL:
+        rows = await extension._rest("GET", "vinted_auto_settings", params={
+            "user_id": f"eq.{user['sub']}", "allowed": "is.true", "select": "user_id", "limit": "1"})
+        if not rows:
+            raise HTTPException(status_code=403, detail="Accès non ouvert")
+    return user
+
+
+async def draft_style(user_id: str) -> dict:
+    settings = await _settings(user_id)
+    return {"template": settings.get("description_template"), "prefix": settings.get("hashtag_prefix")}
+
+
+class DescriptionUpdate(BaseModel):
+    template: str = Field(max_length=1500)
+
+
+SAMPLE = {"player": "Anthony Edwards", "team": "Minnesota Timberwolves", "brand": "Panini", "set_name": "Prizm",
+          "year": "2023-24", "parallel_name": "Silver Prizm", "card_number": "5", "numbered": "12/99", "price": 10}
+
+
+@router.get("/vinted-auto/description")
+async def get_description(user: dict = Depends(require_soir)):
+    style = await draft_style(user["sub"])
+    return {"template": style["template"] or "", "preview": build_draft(SAMPLE, **style)["description"]}
+
+
+@router.put("/vinted-auto/description")
+async def save_description(body: DescriptionUpdate, user: dict = Depends(require_soir)):
+    await _save_settings(user["sub"], {"description_template": body.template.strip() or None})
+    return await get_description(user)
+
+
 @router.get("/vinted-auto")
-async def get_queue(user: dict = Depends(require_admin)):
+async def get_queue(user: dict = Depends(require_soir)):
     fields = "id,card_id,status,position,vinted_url,error,claimed_at,finished_at,created_at"
     active = await extension._rest("GET", "vinted_auto_items", params={
         "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": fields, "order": "position.asc,created_at.asc"})
@@ -63,9 +100,10 @@ async def get_queue(user: dict = Depends(require_admin)):
 
 
 @router.get("/vinted-auto/cards")
-async def get_cards(user: dict = Depends(require_admin)):
+async def get_cards(user: dict = Depends(require_soir)):
     """Cartes à vendre publiables, plus celles déjà passées par la file, avec le texte exact de l'annonce."""
     mine = {"user_id": f"eq.{user['sub']}", "select": VINTED_QUEUE_FIELDS + ",vinted_url"}
+    style = await draft_style(user["sub"])
     cards = await extension._rest("GET", "cards", params={
         **mine, "status": "eq.a_vendre", "vinted_url": "is.null", "image_front_url": "not.is.null",
         "order": "created_at.desc", "limit": "1000"}) or []
@@ -83,7 +121,7 @@ async def get_cards(user: dict = Depends(require_admin)):
         "front": c.get("image_front_url"), "back": c.get("image_back_url"), "created_at": c.get("created_at"),
         "price": listing_price(c), "title": draft["title"], "description": draft["description"],
         "publishable": c["id"] in known,
-    } for c in cards for draft in [build_draft(c)]]
+    } for c in cards for draft in [build_draft(c, **style)]]
 
 
 def _shrink(data: bytes) -> bytes:
@@ -116,7 +154,7 @@ def _words(name):
 
 
 @router.get("/vinted-auto/checks")
-async def get_checks(user: dict = Depends(require_admin)):
+async def get_checks(user: dict = Depends(require_soir)):
     """Versions proposées par la lecture eBay, à confirmer une par une. Les plus chères d'abord."""
     runs = await extension._rest("GET", "pricing_runs", params={
         "user_id": f"eq.{user['sub']}", "model": "eq.ebay-check", "status": "eq.pending",
@@ -146,7 +184,7 @@ class CheckAnswer(BaseModel):
 
 
 @router.post("/vinted-auto/checks/{run_id}", status_code=204)
-async def answer_check(run_id: UUID, body: CheckAnswer, user: dict = Depends(require_admin)):
+async def answer_check(run_id: UUID, body: CheckAnswer, user: dict = Depends(require_soir)):
     mine = {"user_id": f"eq.{user['sub']}"}
     run_filter = {**mine, "id": f"eq.{run_id}", "model": "eq.ebay-check", "status": "eq.pending"}
     runs = await extension._rest("GET", "pricing_runs", params={**run_filter, "select": "*"})
@@ -179,7 +217,7 @@ class QueueAdd(BaseModel):
 
 
 @router.post("/vinted-auto/items", status_code=201)
-async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
+async def add_items(body: QueueAdd, user: dict = Depends(require_soir)):
     ids = list(dict.fromkeys(str(i) for i in body.card_ids))
     cards = await _by_ids("cards", "id", ids, {
         "user_id": f"eq.{user['sub']}", "status": "in.(collection,a_vendre)",
@@ -197,7 +235,7 @@ async def add_items(body: QueueAdd, user: dict = Depends(require_admin)):
 
 
 @router.post("/vinted-auto/items/remove", status_code=204)
-async def remove_cards(body: QueueAdd, user: dict = Depends(require_admin)):
+async def remove_cards(body: QueueAdd, user: dict = Depends(require_soir)):
     """Retire un lot (une équipe) ; une carte en cours ou à vérifier n'est pas touchée."""
     ids = list(dict.fromkeys(str(i) for i in body.card_ids))
     for n in range(0, len(ids), CHUNK):
@@ -206,13 +244,13 @@ async def remove_cards(body: QueueAdd, user: dict = Depends(require_admin)):
 
 
 @router.delete("/vinted-auto/items", status_code=204)
-async def clear_queue(user: dict = Depends(require_admin)):
+async def clear_queue(user: dict = Depends(require_soir)):
     """Vide ce qui attend ; une carte en cours ou à vérifier n'est pas touchée."""
     await extension._rest("DELETE", "vinted_auto_items", params={"user_id": f"eq.{user['sub']}", "status": "eq.queued"})
 
 
 @router.delete("/vinted-auto/items/{item_id}", status_code=204)
-async def remove_item(item_id: UUID, user: dict = Depends(require_admin)):
+async def remove_item(item_id: UUID, user: dict = Depends(require_soir)):
     await extension._rest("DELETE", "vinted_auto_items", params={
         "id": f"eq.{item_id}", "user_id": f"eq.{user['sub']}", "status": "in.(queued,check,failed)"})
 
@@ -222,7 +260,7 @@ class ItemUpdate(BaseModel):
 
 
 @router.patch("/vinted-auto/items/{item_id}")
-async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(require_admin)):
+async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(require_soir)):
     mine = {"user_id": f"eq.{user['sub']}"}
     if body.action == "first":
         head = await extension._rest("GET", "vinted_auto_items", params={
@@ -243,7 +281,7 @@ class SettingsUpdate(BaseModel):
 
 
 @router.put("/vinted-auto/settings")
-async def update_settings(body: SettingsUpdate, user: dict = Depends(require_admin)):
+async def update_settings(body: SettingsUpdate, user: dict = Depends(require_soir)):
     changes = body.model_dump(exclude_none=True)
     if body.enabled is not None:
         changes["paused_reason"] = None
@@ -266,7 +304,7 @@ async def claim(user: dict = Depends(current_extension_user)):
         "item_id": result["item_id"], "card_id": card["id"], "player": card.get("player"),
         "status": card["status"], "numbered": card.get("numbered"),
         "image_front_url": card.get("image_front_url"), "image_back_url": card.get("image_back_url"),
-        "draft": build_draft(card),
+        "draft": build_draft(card, **await draft_style(user["sub"])),
     }}
 
 
