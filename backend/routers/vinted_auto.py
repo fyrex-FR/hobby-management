@@ -104,9 +104,12 @@ async def get_cards(user: dict = Depends(require_soir)):
     """Cartes à vendre publiables, plus celles déjà passées par la file, avec le texte exact de l'annonce."""
     mine = {"user_id": f"eq.{user['sub']}", "select": VINTED_QUEUE_FIELDS + ",vinted_url"}
     style = await draft_style(user["sub"])
-    cards = await extension._rest("GET", "cards", params={
-        **mine, "status": "eq.a_vendre", "vinted_url": "is.null", "image_front_url": "not.is.null",
-        "order": "created_at.desc", "limit": "1000"}) or []
+    cards, page = [], None
+    while page is None or len(page) == 1000:  # la base rend 1000 lignes au plus par requête
+        page = await extension._rest("GET", "cards", params={
+            **mine, "status": "eq.a_vendre", "vinted_url": "is.null", "image_front_url": "not.is.null",
+            "order": "created_at.desc,id", "limit": "1000", "offset": str(len(cards))}) or []
+        cards += page
     cards = [c for c in cards if (listing_price(c) or 0) > 0]
     known = {c["id"] for c in cards}
     items = await extension._rest("GET", "vinted_auto_items", params={
