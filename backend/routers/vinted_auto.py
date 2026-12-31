@@ -134,7 +134,7 @@ async def get_checks(user: dict = Depends(require_admin)):
             continue
         out.append({
             "id": run["id"], "player": card.get("player"), "numbered": card.get("numbered"),
-            "set_name": card.get("set_name"), "front": card.get("image_front_url"), "back": card.get("image_back_url"),
+            "set_name": card.get("set_name"), "year": card.get("year"), "insert": card.get("insert_name"), "front": card.get("image_front_url"), "back": card.get("image_back_url"),
             "current": card.get("parallel_name") or "Base", "proposed": info["parallel"], "image": info.get("img"),
             "price": listing_price(card), "new_price": run.get("proposed_price"), "sales": info.get("sales"),
         })

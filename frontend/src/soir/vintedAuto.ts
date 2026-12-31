@@ -148,3 +148,9 @@ export function horizon(queue: AutoQueue, extra = 0, now = new Date()): { evenin
 function longDay(key: string): string {
   return new Date(`${key}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
+
+/** Dernières ventes eBay d'une carte. « Base » ne s'écrit pas dans les titres, et seul le tirage compte (« 12/25 » → « /25 »). */
+export function soldUrl(...parts: (string | null | undefined)[]): string {
+  const words = parts.map((p) => (p ?? '').trim().replace(/^\d+\//, '/')).filter((p) => p && p !== 'Base');
+  return `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words.join(' '), LH_Sold: '1', LH_Complete: '1' })}`;
+}

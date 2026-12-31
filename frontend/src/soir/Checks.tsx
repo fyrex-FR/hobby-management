@@ -4,9 +4,10 @@ import { apiFetch } from '../api/client';
 import { Modal } from '../components/ui';
 import { cdnImg } from '../lib/cdn';
 import { errorMessage, toast } from '../lib/feedback';
+import { soldUrl } from './vintedAuto';
 
 interface Check {
-  id: string; player: string | null; numbered: string | null; set_name: string | null; front: string | null; back: string | null;
+  id: string; player: string | null; numbered: string | null; set_name: string | null; year: string | null; insert: string | null; front: string | null; back: string | null;
   current: string; proposed: string; image: string | null; price: number | null; new_price: number | null; sales: number | null;
 }
 
@@ -61,6 +62,14 @@ export function Checks() {
               <p className="text-[15px] text-[var(--text-secondary)]">
                 {card.new_price == null ? `Aucune vente trouvée, ton prix reste à ${euro(card.price)}.` : `Si oui : ${euro(card.price)} devient ${euro(card.new_price)} (${card.sales} vente${(card.sales ?? 0) > 1 ? 's' : ''}).`}
               </p>
+              <div className="flex gap-2">
+                {[...new Set([card.proposed, card.current])].map((name) => (
+                  <a key={name} className="soir-big flex flex-col items-center justify-center text-center" href={soldUrl(card.year, card.set_name, card.player, card.insert, name, card.numbered)} target="_blank" rel="noreferrer">
+                    <span>Vendus eBay</span>
+                    <span className="text-[13px] font-normal text-[var(--text-secondary)]">{name}</span>
+                  </a>
+                ))}
+              </div>
               {card.back && <img src={cdnImg(card.back)} alt="Verso de ta carte" className="w-full rounded-xl" />}
             </div>
           )}

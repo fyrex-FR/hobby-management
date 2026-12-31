@@ -6,7 +6,7 @@ import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
 import { Checks } from './Checks';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
-import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort } from './vintedAuto';
+import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl } from './vintedAuto';
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const cartes = (n: number) => `${n} carte${n > 1 ? 's' : ''}`;
@@ -447,6 +447,7 @@ function DetailSheet({ card, item, onToggle, onClose }: { card: SoirCard; item?:
           <p className="whitespace-pre-line text-[15px] leading-relaxed text-[var(--text-secondary)]">{card.description}</p>
           <p className="text-[15px] text-[var(--text-secondary)]">État : Très bon état</p>
         </div>
+        <a className="soir-big flex w-full items-center justify-center" href={soldUrl(card.year, card.set_name, card.player, card.variant, card.numbered)} target="_blank" rel="noreferrer">Derniers vendus sur eBay</a>
       </div>
     </Modal>
   );

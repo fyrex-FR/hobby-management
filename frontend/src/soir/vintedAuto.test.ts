@@ -1,3 +1,4 @@
+import { soldUrl } from './vintedAuto';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
 import { vintedText } from '../lib/vintedDraft';
@@ -83,5 +84,13 @@ describe('Vinted du soir', () => {
       title: 'JT Toppin 2025-26 Topps Chrome',
       description: 'JT Toppin\nTopps Chrome 2025-26\nCarte #AE-JTT\nRookie card\nGradée PSA 10\n\nMes autres cartes :\n#fyrex_jttoppin #fyrex_nilmen #fyrex_toppstoppschrome',
     });
+  });
+});
+
+describe('soldUrl', () => {
+  it('cherche les ventes terminées, sans « Base » ni numéro d’exemplaire', () => {
+    const url = new URL(soldUrl('2023-24', 'Hoops', 'Devin Booker', 'Base', '96/149', null));
+    expect(url.searchParams.get('_nkw')).toBe('2023-24 Hoops Devin Booker /149');
+    expect(url.searchParams.get('LH_Sold')).toBe('1');
   });
 });
