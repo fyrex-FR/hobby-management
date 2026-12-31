@@ -32,6 +32,7 @@ export interface AutoQueue {
 /** Carte allégée, avec le texte exact de l'annonce écrit par le serveur. */
 export interface SoirCard {
   id: string;
+  sport?: string | null;
   player: string | null;
   team: string | null;
   year: string | null;

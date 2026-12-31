@@ -360,7 +360,7 @@ async def _draft_style(user_id: str) -> dict:
 
 
 VINTED_QUEUE_FIELDS = (
-    "id,status,player,team,year,brand,set_name,insert_name,parallel_name,card_number,numbered,"
+    "id,sport,status,player,team,year,brand,set_name,insert_name,parallel_name,card_number,numbered,"
     "is_rookie,card_type,condition_notes,grading_company,grading_grade,image_front_url,image_back_url,price,vinted_price,created_at"
 )
 

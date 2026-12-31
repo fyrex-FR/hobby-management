@@ -134,7 +134,7 @@ async def get_cards(user: dict = Depends(require_soir)):
     if missing:
         cards += await _by_ids("cards", "id", missing, mine)
     return [{
-        "id": c["id"], "player": c.get("player"), "team": c.get("team"), "year": c.get("year"),
+        "id": c["id"], "sport": c.get("sport"), "player": c.get("player"), "team": c.get("team"), "year": c.get("year"),
         "set_name": c.get("set_name") or c.get("brand"), "numbered": c.get("numbered"),
         "variant": " ".join(v for v in (c.get("insert_name"), c.get("parallel_name") if c.get("parallel_name") != "Base" else None) if v) or None,
         "front": c.get("image_front_url"), "back": c.get("image_back_url"), "created_at": c.get("created_at"),

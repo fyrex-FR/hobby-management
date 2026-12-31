@@ -39,6 +39,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const remove = useRemove();
   const removeCards = useRemoveCards();
   const [team, setTeam] = useState<string | null>(null);
+  const [sport, setSport] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
   const [limit, setLimit] = useState(PAGE);
@@ -53,19 +54,26 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const evenings = planEvenings(queue);
   /** Rang affiché sur la carte : « 3 » ce soir, « dem. » ou « 2 janv. » ensuite. */
   const rankOf = new Map(evenings.flatMap((e) => e.items.map((i, n) => [i.card_id, e.label === 'Ce soir' ? String(n + 1) : e.label === 'Demain' ? 'dem.' : shortDay(e.key)] as const)));
+  /** Sports présents, le plus fourni d'abord. Le choix n'apparaît qu'à partir de deux. */
+  const sports = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const c of cards) if (c.publishable && c.sport) count.set(c.sport, (count.get(c.sport) ?? 0) + 1);
+    return [...count].sort((x, y) => y[1] - x[1]);
+  }, [cards]);
+  const pool = useMemo(() => (sport ? cards.filter((c) => c.sport === sport) : cards), [cards, sport]);
   // Les boutons d'équipe gardent leur place quand on cherche ou qu'on trie.
-  const teams = useMemo(() => groupByTeam(cards.filter((c) => c.publishable)), [cards]);
+  const teams = useMemo(() => groupByTeam(pool.filter((c) => c.publishable)), [pool]);
   const current = teams.find((t) => t.key === team);
   const groups = useMemo(() => {
-    const found = groupByTeam(filterCards(cards, search, sort));
+    const found = groupByTeam(filterCards(pool, search, sort));
     const order = new Map(teams.map((t, i) => [t.key, i]));
     return found.filter((g) => !current || g.key === current.key).sort((a, b) => order.get(a.key)! - order.get(b.key)!);
-  }, [cards, search, sort, teams, current]);
+  }, [pool, search, sort, teams, current]);
   const shown = useMemo(() => {
     if (groups.length === 1) return groups[0].cards;
     const ids = new Set(groups.flatMap((g) => g.cards.map((c) => c.id)));
-    return filterCards(cards, search, sort).filter((c) => ids.has(c.id));
-  }, [groups, cards, search, sort]);
+    return filterCards(pool, search, sort).filter((c) => ids.has(c.id));
+  }, [groups, pool, search, sort]);
   /** Groupes coupés à `limit` cartes au total. */
   const visible = groups.map((g, i) => {
     const before = groups.slice(0, i).reduce((n, x) => n + x.cards.length, 0);
@@ -159,6 +167,14 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
       </div>
 
       <div className="soir-bar">
+        {sports.length > 1 && (
+          <div className="soir-teams" role="group" aria-label="Sport">
+            <button aria-pressed={!sport} onClick={() => { setSport(null); setTeam(null); restart(); }}>Tous les sports</button>
+            {sports.map(([name, count]) => (
+              <button key={name} aria-pressed={sport === name} onClick={() => { setSport(name); setTeam(null); restart(); }}>{name}<span>{count}</span></button>
+            ))}
+          </div>
+        )}
         {teams.length > 1 && (
           <div className="soir-teams" role="group" aria-label="Équipe">
             <button aria-pressed={!current} onClick={() => { setTeam(null); restart(); }}>Toutes</button>
