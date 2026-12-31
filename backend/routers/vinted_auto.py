@@ -50,10 +50,14 @@ async def _settings(user_id: str) -> dict:
 
 
 async def _save_settings(user_id: str, changes: dict) -> dict:
-    rows = await extension._rest(
-        "POST", "vinted_auto_settings", params={"on_conflict": "user_id"},
-        json={"user_id": user_id, "updated_at": _iso(_now()), **changes},
-        prefer="resolution=merge-duplicates,return=representation")
+    values = {"updated_at": _iso(_now()), **changes}
+    # Modifier d'abord : un « upsert » vérifie les contraintes sur une ligne neuve (plafond 10)
+    # et refusait tout réglage au-dessus de 10 pour les comptes autorisés à plus.
+    rows = await extension._rest("PATCH", "vinted_auto_settings", params={"user_id": f"eq.{user_id}"},
+                                 json=values, prefer="return=representation")
+    if not rows:
+        rows = await extension._rest("POST", "vinted_auto_settings", json={"user_id": user_id, **values},
+                                     prefer="return=representation")
     return {k: rows[0].get(k) for k in DEFAULTS}
 
 
