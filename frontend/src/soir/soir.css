@@ -36,7 +36,10 @@ html[data-app='soir'] body { font-family: ui-rounded, 'SF Pro Rounded', 'Geist',
 .soir-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; padding-block: 4px 20px; }
 @media (min-width: 560px) { .soir-grid { grid-template-columns: repeat(4, 1fr); } }
 /* PC : toute la largeur utile, des colonnes de taille confortable. L'en-tête reste compact. */
+.soir .soir-picker { display: none; }
 @media (min-width: 900px) {
+  .soir .soir-picker { display: block; flex: none; min-width: 190px; font-weight: 600; }
+  .soir .soir-chips { display: none; }
   .soir .soir-col, .soir .soir-teams { max-width: 1200px; }
   .soir-windows { max-width: 640px; margin-inline: auto; }
   /* À la souris, une ligne qui défile de côté cache des équipes : elles passent à la ligne. */

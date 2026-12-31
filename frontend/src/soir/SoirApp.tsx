@@ -8,6 +8,7 @@ import { Checks } from './Checks';
 import { Description } from './Description';
 import { Pace } from './Pace';
 import { ScoutDownload } from './ScoutDownload';
+import { TeamPicker } from './TeamPicker';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
 import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl } from './vintedAuto';
 
@@ -38,7 +39,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const add = useAdd();
   const remove = useRemove();
   const removeCards = useRemoveCards();
-  const [team, setTeam] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [sport, setSport] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
@@ -63,12 +64,12 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   const pool = useMemo(() => (sport ? cards.filter((c) => c.sport === sport) : cards), [cards, sport]);
   // Les boutons d'équipe gardent leur place quand on cherche ou qu'on trie.
   const teams = useMemo(() => groupByTeam(pool.filter((c) => c.publishable)), [pool]);
-  const current = teams.find((t) => t.key === team);
+  const current = picked.length === 1 ? teams.find((t) => t.key === picked[0]) : undefined;
   const groups = useMemo(() => {
     const found = groupByTeam(filterCards(pool, search, sort));
     const order = new Map(teams.map((t, i) => [t.key, i]));
-    return found.filter((g) => !current || g.key === current.key).sort((a, b) => order.get(a.key)! - order.get(b.key)!);
-  }, [pool, search, sort, teams, current]);
+    return found.filter((g) => !picked.length || picked.includes(g.key)).sort((a, b) => order.get(a.key)! - order.get(b.key)!);
+  }, [pool, search, sort, teams, picked]);
   const shown = useMemo(() => {
     if (groups.length === 1) return groups[0].cards;
     const ids = new Set(groups.flatMap((g) => g.cards.map((c) => c.id)));
@@ -169,19 +170,19 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
       <div className="soir-bar">
         {sports.length > 1 && (
           <div className="soir-teams" role="group" aria-label="Sport">
-            <button aria-pressed={!sport} onClick={() => { setSport(null); setTeam(null); restart(); }}>Tous les sports</button>
+            <button aria-pressed={!sport} onClick={() => { setSport(null); setPicked([]); restart(); }}>Tous les sports</button>
             {sports.map(([name, count]) => (
-              <button key={name} aria-pressed={sport === name} onClick={() => { setSport(name); setTeam(null); restart(); }}>{name}<span>{count}</span></button>
+              <button key={name} aria-pressed={sport === name} onClick={() => { setSport(name); setPicked([]); restart(); }}>{name}<span>{count}</span></button>
             ))}
           </div>
         )}
         {teams.length > 1 && (
-          <div className="soir-teams" role="group" aria-label="Équipe">
-            <button aria-pressed={!current} onClick={() => { setTeam(null); restart(); }}>Toutes</button>
+          <div className="soir-teams soir-chips" role="group" aria-label="Équipe">
+            <button aria-pressed={!picked.length} onClick={() => { setPicked([]); restart(); }}>Toutes</button>
             {teams.map((t) => {
               const left = t.cards.filter((c) => !itemOf.has(c.id)).length;
               return (
-                <button key={t.key} aria-pressed={current?.key === t.key} aria-label={`${t.label}, ${left ? `${left} à ajouter` : 'tout est dans la file'}`} onClick={() => { setTeam(current?.key === t.key ? null : t.key); restart(); }}>
+                <button key={t.key} aria-pressed={current?.key === t.key} aria-label={`${t.label}, ${left ? `${left} à ajouter` : 'tout est dans la file'}`} onClick={() => { setPicked(current?.key === t.key ? [] : [t.key]); restart(); }}>
                   {t.short}<span>{left || <Check size={15} strokeWidth={3} />}</span>
                 </button>
               );
@@ -189,6 +190,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
           </div>
         )}
         <div className="soir-col flex gap-2">
+          {teams.length > 1 && <TeamPicker teams={teams} picked={picked} onChange={(keys) => { setPicked(keys); restart(); }} />}
           <input className="soir-field min-w-0 flex-1 px-4" type="search" enterKeyHint="search" placeholder="Chercher" aria-label="Chercher un joueur, une équipe, un set" value={search} onChange={(e) => { setSearch(e.target.value); restart(); }} />
           <select className="soir-field w-[104px] appearance-none px-3 text-center" aria-label="Trier" value={sort} onChange={(e) => { setSort(e.target.value as Sort); restart(); }}>
             <option value="recent">Récentes</option>
@@ -200,7 +202,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
         </div>
       </div>
 
-      {showBulk && <BulkSheet queue={queue} cards={free} team={current?.label} filtered={search.trim()} sort={sort} onAdd={addBulk} onClose={() => setShowBulk(false)} />}
+      {showBulk && <BulkSheet queue={queue} cards={free} team={picked.length > 1 ? `${picked.length} équipes` : current?.label} filtered={search.trim()} sort={sort} onAdd={addBulk} onClose={() => setShowBulk(false)} />}
       {showQueue && <QueueSheet queue={queue} byId={byId} onClose={() => setShowQueue(false)} onDetail={(id) => { setShowQueue(false); setDetailId(id); }} />}
       {detail && <DetailSheet key={detail.id} card={detail} item={itemOf.get(detail.id)} onToggle={() => toggle(detail)} onClose={() => setDetailId(null)} />}
     </div>
