@@ -7,6 +7,7 @@ import './soir.css';
 import { Checks } from './Checks';
 import { Description } from './Description';
 import { Pace } from './Pace';
+import { ScoutDownload } from './ScoutDownload';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
 import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl } from './vintedAuto';
 
@@ -109,6 +110,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
       <Checks />
       <Pace settings={queue.settings} />
       <Description />
+      {queue.settings.allowed && <ScoutDownload />}
 
       <div ref={scroller} className="soir-scroll">
         <div className="soir-col">

@@ -11,8 +11,11 @@ from typing import Literal, Optional
 from uuid import UUID
 
 import httpx
+import pathlib
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from PIL import Image, ImageOps
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
 from services.vinted_draft import build_draft, listing_price
@@ -28,7 +31,7 @@ router = APIRouter(tags=["vinted-auto"])
 CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
 DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None,
-            "description_template": None, "hashtag_prefix": None, "daily_limit": 10}
+            "description_template": None, "hashtag_prefix": None, "daily_limit": 10, "allowed": False}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
 
@@ -67,6 +70,15 @@ async def require_soir(user: dict = Depends(current_user)) -> dict:
 async def draft_style(user_id: str) -> dict:
     settings = await _settings(user_id)
     return {"template": settings.get("description_template"), "prefix": settings.get("hashtag_prefix")}
+
+
+SCOUT_ZIP = pathlib.Path(__file__).resolve().parent.parent / "assets" / "scout.zip"
+
+
+@router.get("/vinted-auto/scout.zip")
+async def download_scout(user: dict = Depends(require_soir)):
+    """L'extension à installer, pour les seuls comptes qui ont accès à la page."""
+    return FileResponse(SCOUT_ZIP, media_type="application/zip", filename="scout.zip")
 
 
 class DescriptionUpdate(BaseModel):
