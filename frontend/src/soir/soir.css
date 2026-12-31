@@ -39,6 +39,9 @@ html[data-app='soir'] body { font-family: ui-rounded, 'SF Pro Rounded', 'Geist',
 @media (min-width: 900px) {
   .soir .soir-col, .soir .soir-teams { max-width: 1200px; }
   .soir-windows { max-width: 640px; margin-inline: auto; }
+  /* À la souris, une ligne qui défile de côté cache des équipes : elles passent à la ligne. */
+  .soir .soir-teams { flex-wrap: wrap; gap: 6px; max-height: 30vh; overflow: hidden auto; }
+  .soir .soir-teams button { height: 36px; padding-inline: 12px; font-size: 14px; }
   .soir-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 }
 
