@@ -73,7 +73,7 @@ async function autoWatch(session, now) {
   if (!tab) { await autoFinish(session, { state: "failed", error: "Onglet Vinted fermé pendant le remplissage." }); return; }
   if (now - session.auto.startedAt < 60 * 1000) return;
   if (/just a moment|un instant/i.test(tab.title || "") || (tab.url && !CVVinted.isNewItemUrl(tab.url))) {
-    await autoFinish(session, { state: "blocked", error: "Vinted demande une connexion ou une vérification sur le Mac." }, { keepTab: true });
+    await autoFinish(session, { state: "blocked", error: "Vinted demande une connexion ou une vérification sur l’ordinateur." }, { keepTab: true });
   } else if (now - session.auto.startedAt > AUTO_FILL_TIMEOUT_MS) {
     await autoFinish(session, { state: "failed", error: "Vinted n'a pas répondu à temps." });
   }

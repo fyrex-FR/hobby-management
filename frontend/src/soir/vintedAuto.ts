@@ -126,7 +126,7 @@ export function planEvenings(queue: AutoQueue, now = new Date()): Evening[] {
   return evenings;
 }
 
-/** Scout donne signe de vie toutes les 10 minutes quand Chrome est ouvert sur le Mac. */
+/** Scout donne signe de vie toutes les 10 minutes quand Chrome est ouvert sur l’ordinateur. */
 export function macOnline(lastSeen: string | null, now = new Date()): boolean {
   return !!lastSeen && now.getTime() - new Date(lastSeen).getTime() < 25 * 60 * 1000;
 }

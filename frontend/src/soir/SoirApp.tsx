@@ -239,7 +239,7 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
           ? <button className="soir-alert" onClick={onOpen}><AlertTriangle size={18} className="mt-px shrink-0" /><span>{settings.paused_reason} Rallume quand c’est réglé.</span></button>
           : problems > 0
             ? <button className="soir-alert" onClick={onOpen}><AlertTriangle size={18} className="mt-px shrink-0" /><span>{cartes(problems)} à vérifier.</span></button>
-            : settings.enabled && !macOnline(settings.last_seen_at) && <p className="soir-alert"><AlertTriangle size={18} className="mt-px shrink-0" /><span>Le Mac ne répond pas. Ouvre Chrome dessus avant {settings.start_hour} h, sinon les cartes attendent.</span></p>}
+            : settings.enabled && !macOnline(settings.last_seen_at) && <p className="soir-alert"><AlertTriangle size={18} className="mt-px shrink-0" /><span>L’ordinateur ne répond pas. Ouvre Chrome dessus avant {settings.start_hour} h, sinon les cartes attendent.</span></p>}
       </div>
     </header>
   );

@@ -342,7 +342,7 @@ async def report(item_id: UUID, body: AutoResult, user: dict = Depends(current_e
 
     pause = None
     if body.state == "blocked":
-        pause = body.error or "Vinted a bloqué l'accès ou t'a déconnecté sur le Mac."
+        pause = body.error or "Vinted a bloqué l'accès ou t'a déconnecté sur l’ordinateur."
     elif body.state == "check":
         pause = "Une annonce est partie sans confirmation. Vérifie sur Vinted si elle est en ligne."
     elif body.state == "failed":
