@@ -380,6 +380,7 @@ async def vinted_queue(user: dict = Depends(current_extension_user)):
         "order": "created_at.desc",
         "limit": "1000",
     }) or []
+    style = await _draft_style(user["sub"])  # une seule lecture, pas une par carte
     out = []
     for card in rows:
         price = listing_price(card)
@@ -395,7 +396,7 @@ async def vinted_queue(user: dict = Depends(current_extension_user)):
             "image_front_url": card.get("image_front_url"),
             "image_back_url": card.get("image_back_url"),
             "price": price if price and price > 0 else None,
-            "draft": build_draft(card, **await _draft_style(user["sub"])),
+            "draft": build_draft(card, **style),
             "ebay_query": ebay_sold_query(card),
         })
     return out
