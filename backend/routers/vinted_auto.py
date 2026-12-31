@@ -28,7 +28,7 @@ router = APIRouter(tags=["vinted-auto"])
 CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
 DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None,
-            "description_template": None, "hashtag_prefix": None}
+            "description_template": None, "hashtag_prefix": None, "daily_limit": 10}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
 
@@ -280,12 +280,15 @@ async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(requ
 
 class SettingsUpdate(BaseModel):
     enabled: Optional[bool] = None
-    daily_max: Optional[int] = Field(default=None, ge=1, le=10)
+    daily_max: Optional[int] = Field(default=None, ge=1, le=80)
+    start_hour: Optional[int] = Field(default=None, ge=8, le=21)
 
 
 @router.put("/vinted-auto/settings")
 async def update_settings(body: SettingsUpdate, user: dict = Depends(require_soir)):
     changes = body.model_dump(exclude_none=True)
+    if body.daily_max and body.daily_max > (await _settings(user["sub"]))["daily_limit"]:
+        raise HTTPException(status_code=422, detail="Au-dessus du maximum de ce compte")
     if body.enabled is not None:
         changes["paused_reason"] = None
     return await _save_settings(user["sub"], changes)

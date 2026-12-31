@@ -33,7 +33,7 @@ async function autoTick(now = new Date()) {
     if (!(await chrome.storage.local.get("scout_token")).scout_token) return;
     // En journée, un simple signe de vie toutes les 10 minutes (affiché dans l'app).
     const hour = parisHour(now);
-    if ((hour < 19 || hour >= 23) && now.getMinutes() % 10 !== 0) return;
+    if ((hour < 8 || hour >= 23) && now.getMinutes() % 10 !== 0) return;
     const { job } = await extensionApi("/vinted-auto/claim", { method: "POST" });
     if (job) await autoStart(job);
   } finally {

@@ -9,7 +9,7 @@ const item = (n: number, status: AutoStatus = 'queued', claimed_at: string | nul
 /** Une annonce déjà partie un autre soir : le régime normal s'applique. */
 const OLD = item(99, 'published', '2026-12-01T18:00:00Z');
 const queue = (items: AutoItem[], published: AutoItem[] = [], daily_max = 10): AutoQueue =>
-  ({ settings: { enabled: true, daily_max, start_hour: 19, paused_reason: null, last_seen_at: null }, items, published: [...published, OLD] });
+  ({ settings: { enabled: true, daily_max, start_hour: 19, daily_limit: 10, paused_reason: null, last_seen_at: null }, items, published: [...published, OLD] });
 
 describe('Vinted du soir', () => {
   it('coupe la file en soirs de 10', () => {

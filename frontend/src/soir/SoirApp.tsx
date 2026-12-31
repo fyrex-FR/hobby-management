@@ -6,6 +6,7 @@ import { confirmDialog, promptDialog, toast } from '../lib/feedback';
 import './soir.css';
 import { Checks } from './Checks';
 import { Description } from './Description';
+import { Pace } from './Pace';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
 import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl } from './vintedAuto';
 
@@ -106,6 +107,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
     <div className="soir" data-paused={!queue.settings.enabled}>
       <Header queue={queue} evenings={evenings} problems={problems.length} byId={byId} onOpen={() => setShowQueue(true)} />
       <Checks />
+      <Pace settings={queue.settings} />
       <Description />
 
       <div ref={scroller} className="soir-scroll">
@@ -204,7 +206,7 @@ function Header({ queue, evenings, problems, byId, onOpen }: { queue: AutoQueue;
   const waiting = queue.items.filter((i) => i.status === 'queued').length;
   const until = horizon(queue);
   const slots: (AutoItem | null)[] = [...sent, ...tonight].slice(0, 10);
-  while (slots.length < settings.daily_max) slots.push(null);
+  while (slots.length < Math.min(10, settings.daily_max)) slots.push(null);
 
   const busy = sent.some((i) => i.status === 'publishing');
 

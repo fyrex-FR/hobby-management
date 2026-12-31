@@ -1,3 +1,4 @@
+from unittest import mock
 from fastapi import HTTPException
 import asyncio
 import unittest
@@ -111,6 +112,15 @@ class VintedAutoTest(unittest.TestCase):
             asyncio.run(vinted_auto.require_soir(other))
         self.db["vinted_auto_settings"] = [{"user_id": USER, "allowed": True}]
         self.assertEqual(asyncio.run(vinted_auto.require_soir(other)), other)
+
+    def test_pace_is_capped_per_account(self):
+        put = lambda body: self.http.put("/api/vinted-auto/settings", json=body).status_code
+        self.assertEqual(put({"daily_max": 20}), 422)
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "daily_limit": 50, "enabled": False, "daily_max": 10,
+                                            "start_hour": 19, "paused_reason": None, "last_seen_at": None}]
+        with mock.patch.object(vinted_auto, "_save_settings", mock.AsyncMock(return_value={})) as save:
+            self.assertEqual(put({"daily_max": 20, "start_hour": 9}), 200)
+        save.assert_called_once_with(USER, {"daily_max": 20, "start_hour": 9})
 
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
