@@ -122,6 +122,15 @@ class VintedAutoTest(unittest.TestCase):
             self.assertEqual(put({"daily_max": 20, "start_hour": 9}), 200)
         save.assert_called_once_with(USER, {"daily_max": 20, "start_hour": 9})
 
+    def test_slots_drive_total_and_first_hour(self):
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "daily_limit": 20}]
+        put = lambda slots: self.http.put("/api/vinted-auto/settings", json={"slots": slots}).status_code
+        self.assertEqual(put([{"hour": 14, "count": 15}, {"hour": 18, "count": 15}]), 422)
+        self.assertEqual(put([{"hour": 14, "count": 1}, {"hour": 14, "count": 1}]), 422)
+        with mock.patch.object(vinted_auto, "_save_settings", mock.AsyncMock(return_value={})) as save:
+            self.assertEqual(put([{"hour": 18, "count": 4}, {"hour": 14, "count": 5}]), 200)
+        save.assert_called_once_with(USER, {"daily_max": 9, "start_hour": 14, "slots": [{"hour": 14, "count": 5}, {"hour": 18, "count": 4}]})
+
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
         self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 1, "skipped": 3})

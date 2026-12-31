@@ -17,6 +17,7 @@ export interface AutoSettings {
   daily_max: number;
   start_hour: number;
   daily_limit: number;
+  slots?: { hour: number; count: number }[] | null;
   allowed?: boolean;
   paused_reason: string | null;
   last_seen_at: string | null;

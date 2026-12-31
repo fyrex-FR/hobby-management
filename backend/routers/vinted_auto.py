@@ -31,7 +31,7 @@ router = APIRouter(tags=["vinted-auto"])
 CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
 DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None,
-            "description_template": None, "hashtag_prefix": None, "daily_limit": 10, "allowed": False}
+            "description_template": None, "hashtag_prefix": None, "daily_limit": 10, "allowed": False, "slots": None}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
 
@@ -290,15 +290,32 @@ async def update_item(item_id: UUID, body: ItemUpdate, user: dict = Depends(requ
     return {"ok": True}
 
 
+class Slot(BaseModel):
+    hour: int = Field(ge=8, le=21)
+    count: int = Field(ge=1, le=80)
+
+
 class SettingsUpdate(BaseModel):
     enabled: Optional[bool] = None
     daily_max: Optional[int] = Field(default=None, ge=1, le=80)
     start_hour: Optional[int] = Field(default=None, ge=8, le=21)
+    slots: Optional[list[Slot]] = Field(default=None, max_length=3)
 
 
 @router.put("/vinted-auto/settings")
 async def update_settings(body: SettingsUpdate, user: dict = Depends(require_soir)):
     changes = body.model_dump(exclude_none=True)
+    if body.slots is not None:
+        if len({s.hour for s in body.slots}) != len(body.slots):
+            raise HTTPException(status_code=422, detail="Deux créneaux à la même heure")
+        if body.slots:  # le total et le premier départ découlent des créneaux
+            total = sum(s.count for s in body.slots)
+            if total > (await _settings(user["sub"]))["daily_limit"]:
+                raise HTTPException(status_code=422, detail="Au-dessus du maximum de ce compte")
+            changes.update(daily_max=total, start_hour=min(s.hour for s in body.slots),
+                           slots=sorted(changes["slots"], key=lambda s: s["hour"]))
+        else:
+            changes["slots"] = None
     if body.daily_max and body.daily_max > (await _settings(user["sub"]))["daily_limit"]:
         raise HTTPException(status_code=422, detail="Au-dessus du maximum de ce compte")
     if body.enabled is not None:
