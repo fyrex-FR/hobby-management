@@ -12,6 +12,7 @@ from uuid import UUID
 
 import httpx
 import json
+import logging
 import re
 import zipfile
 import pathlib
@@ -393,6 +394,8 @@ class AutoResult(BaseModel):
     state: Literal["published", "failed", "check", "blocked"]
     url: Optional[str] = Field(default=None, max_length=500)
     error: Optional[str] = Field(default=None, max_length=300)
+    # Journal des étapes de la publication, pour comprendre un échec chez quelqu'un d'autre.
+    trace: Optional[list[dict]] = Field(default=None, max_length=200)
 
     @field_validator("url")
     @classmethod
@@ -405,6 +408,13 @@ async def report(item_id: UUID, body: AutoResult, user: dict = Depends(current_e
     if body.state == "published" and not body.url:
         raise HTTPException(status_code=422, detail="Adresse de l'annonce manquante")
     now = _now()
+    if body.trace:
+        # Table à part : « réessayer » ou retirer la carte de la file n'efface pas le journal.
+        try:
+            await extension._rest("POST", "vinted_auto_traces", json={
+                "user_id": user["sub"], "item_id": str(item_id), "state": body.state, "error": body.error, "events": body.trace})
+        except Exception:
+            logging.getLogger(__name__).warning("journal Vinted non enregistré", exc_info=True)
     # Bloqué avant le clic : la carte retourne en tête de file, rien n'est perdu.
     changes = ({"status": "queued", "claimed_at": None, "error": None} if body.state == "blocked"
                else {"status": body.state, "vinted_url": body.url, "error": body.error, "finished_at": _iso(now)})

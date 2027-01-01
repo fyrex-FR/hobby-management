@@ -107,8 +107,13 @@ function autoPublished(session, url) {
 }
 
 async function autoFinish(session, result, { keepTab = false } = {}) {
+  await traceQueue;
+  const last = await vintedSession();
+  const tab = await chrome.tabs.get(session.tabId).catch(() => null);
+  const trace = [...((last?.tabId === session.tabId ? last.trace : session.trace) || []),
+    { t: Date.now() - session.auto.startedAt, step: "fin", data: JSON.stringify({ state: result.state, url: tab?.url, active: tab?.active }).slice(0, 700) }];
   await chrome.storage.session.set({ vintedSession: null });
-  await autoReport(session.auto.itemId, result);
+  await autoReport(session.auto.itemId, { ...result, trace });
   if (!keepTab) await chrome.tabs.remove(session.tabId).catch(() => {});
 }
 
@@ -122,6 +127,33 @@ async function autoReport(itemId, result) {
     } catch { await new Promise((resolve) => setTimeout(resolve, 2000)); }
   }
 }
+
+/* ---------- Journal : tout ce qui se passe pendant une publication, envoyé avec le compte rendu ---------- */
+
+const TRACE_MAX = 150;
+let traceQueue = Promise.resolve();
+
+/** Les écritures sont mises à la suite : deux étapes simultanées ne s'écrasent pas. */
+function traceAdd(tabId, step, data) {
+  traceQueue = traceQueue.then(async () => {
+    const s = await vintedSession();
+    if (!s?.auto || s.tabId !== tabId) return;
+    const entry = { t: Date.now() - s.auto.startedAt, step, data: data === undefined ? undefined : JSON.stringify(data).slice(0, 700) };
+    await chrome.storage.session.set({ vintedSession: { ...s, trace: [...(s.trace || []), entry].slice(-TRACE_MAX) } });
+  }).catch(() => {});
+  return traceQueue;
+}
+
+// Les envois faits par la page Vinted (adresse et code de réponse seulement, observés sans toucher à la page).
+function traceRequest(details, extra) {
+  if (details.tabId < 0 || details.method === "GET" || details.method === "OPTIONS") return;
+  const url = new URL(details.url);
+  if (!url.pathname.startsWith("/api/") && !url.hostname.includes("datadome") && !url.hostname.includes("captcha")) return;
+  traceAdd(details.tabId, "réseau", { method: details.method, url: url.hostname + url.pathname, ...extra });
+}
+const TRACE_URLS = { urls: ["https://www.vinted.fr/*"] };
+chrome.webRequest?.onCompleted.addListener((d) => traceRequest(d, { status: d.statusCode }), TRACE_URLS);
+chrome.webRequest?.onErrorOccurred.addListener((d) => traceRequest(d, { erreur: d.error }), TRACE_URLS);
 
 /* ---------- Photos (le service worker n'a pas de page : OffscreenCanvas) ---------- */
 

@@ -145,6 +145,13 @@ class VintedAutoTest(unittest.TestCase):
         self.assertEqual(rest.await_args_list[0].kwargs["json"], {"scout_version": "2.14.6"})
         self.assertRegex(vinted_auto.latest_scout(), r"^\d+\.\d+\.\d+$")
 
+    def test_report_keeps_the_trace(self):
+        rest = mock.AsyncMock(return_value=[{"id": "x"}])
+        with mock.patch.object(extension, "_rest", rest), mock.patch.object(vinted_auto, "_save_settings", mock.AsyncMock()):
+            body = vinted_auto.AutoResult(state="check", trace=[{"step": "clic"}])
+            asyncio.run(vinted_auto.report("00000000-0000-0000-0000-000000000001", body, {"sub": USER}))
+        self.assertEqual(rest.await_args_list[0].args[1], "vinted_auto_traces")
+
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
         self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 1, "skipped": 3})

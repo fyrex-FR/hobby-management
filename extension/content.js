@@ -568,7 +568,44 @@
   /** Lignes de texte affichées : ce qui apparaît après le clic est le message de Vinted. */
   const visibleLines = () => (document.body.innerText || "").split("\n").map((l) => l.trim()).filter(Boolean);
 
+  /* Journal de la publication du soir (voir vinted-auto.js). Ne doit jamais la faire échouer. */
+  const trace = (step, data) => chrome.runtime.sendMessage({ type: "VINTED_TRACE", step, data }).catch(() => {});
+
+  const describe = (el) => el && `${el.tagName.toLowerCase()}[${el.type || el.getAttribute("role") || ""}] ${el.getAttribute("data-testid") || ""} « ${(el.textContent || "").trim().slice(0, 40)} »`;
+
+  function snapshot() {
+    const fields = findVintedFields();
+    const value = (name) => queryFirst([`input[name="${name}"]`, `input[id="${name}"]`])?.value ?? null;
+    return {
+      page: location.pathname, visible: document.visibilityState, focus: document.hasFocus(), taille: [innerWidth, innerHeight],
+      titre: fields?.title.value.slice(0, 60), description: fields?.description.value.length, prix: fields?.price.value,
+      marque: value("brand"), categorie: value("category"), etat: value("condition"), photos: countPhotoPreviews(),
+    };
+  }
+
+  /** Tous les champs et boutons : un champ propre aux comptes pro apparaît ici. */
+  function formDetails() {
+    return {
+      champs: Array.from(document.querySelectorAll("input, textarea, select")).filter((el) => el.type !== "hidden")
+        .map((el) => `${el.name || el.id || el.type}=${el.type === "checkbox" || el.type === "radio" ? el.checked : el.value ? "rempli" : "VIDE"}${el.required ? "*" : ""}`).join(" "),
+      boutons: Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"]')).filter(isVisible)
+        .map((el) => (el.textContent || el.value || "").trim().slice(0, 30)).filter(Boolean).join(" | "),
+    };
+  }
+
+  const problems = () => Array.from(document.querySelectorAll('[aria-invalid="true"], [role="alert"], [role="dialog"], [data-testid*="error" i], [data-testid*="validation" i], [class*="validation" i], [class*="error" i]'))
+    .filter(isVisible).slice(0, 8).map((el) => `${el.getAttribute("name") || el.getAttribute("data-testid") || el.tagName}: ${(el.textContent || "").trim().slice(0, 80)}`);
+
+  /** Ce qui se trouve réellement au milieu du bouton (une fenêtre peut le recouvrir). */
+  function coveredBy(button) {
+    button.scrollIntoView({ block: "center" });
+    const r = button.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top && !button.contains(top) && !top.contains(button) ? describe(top) : null;
+  }
+
   async function autoPublish(pending, checks) {
+    await trace("début", { ...checks, attendu: { prix: pending.price, marque: pending.brand, photos: pending.photos?.length } });
     await delay(2000); // laisse Vinted finir d'enregistrer les photos
     // Bug Vinted : le prix tapé au remplissage s'affiche mais n'est pas retenu. On le retape une fois tout chargé.
     const retypePrice = async () => {
@@ -577,6 +614,7 @@
       await delay(1500);
     };
     await retypePrice();
+    await trace("prix retapé", snapshot());
     // Vinted devine parfois une autre marque (« Pokémon ») : on la repose, et on ne publie pas si elle ne tient pas.
     const wantedBrand = normalizeText(pending.brand || "");
     const brandOk = () => !wantedBrand || normalizeText(queryFirst(['input[name="brand"]', 'input[id="brand"]'])?.value) === wantedBrand;
@@ -585,11 +623,15 @@
       await chrome.runtime.sendMessage({ type: "VINTED_AUTO_FAILED", error: "Marque mal remplie" }).catch(() => {});
       return;
     }
+    await trace("formulaire", formDetails());
+    await trace("alertes avant", problems());
     const buttons = publishButtons();
+    await trace("bouton", { nombre: buttons.length, choisi: describe(buttons[0]), desactive: buttons[0]?.disabled, masque_par: buttons[0] ? coveredBy(buttons[0]) : null });
     const reason = publishBlocker(pending, checks)
       || (buttons.length !== 1 ? "Bouton « Mettre en ligne » introuvable" : null)
       || (buttons[0].disabled || buttons[0].getAttribute("aria-disabled") === "true" ? "Vinted refuse encore la mise en ligne" : null);
     if (reason) {
+      await trace("pas de clic", { reason, ...snapshot() });
       await chrome.runtime.sendMessage({ type: "VINTED_AUTO_FAILED", error: reason }).catch(() => {});
       return;
     }
@@ -597,6 +639,10 @@
     const go = await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SUBMITTING" }).catch(() => null);
     if (!go?.ok) return;
     const before = new Set(visibleLines());
+    await trace("clic", snapshot());
+    // Le clic atteint-il bien le bouton, et le formulaire est-il envoyé ?
+    const spy = (e) => trace(`événement ${e.type}`, { cible: describe(e.target), annulé: e.defaultPrevented });
+    for (const type of ["click", "submit", "invalid"]) document.addEventListener(type, (e) => setTimeout(() => spy(e), 0), { capture: true, once: true });
     buttons[0].click();
     await delay(5000);
     // Resté sur le formulaire : on note ce que Vinted affiche, pour le rapporter si l'annonce n'existe pas.
@@ -604,6 +650,7 @@
       const seen = [...new Set(visibleLines().filter((l) => !before.has(l)))].join(" | ").slice(0, 200);
       await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SEEN", text: seen || "rien de nouveau, formulaire toujours affiché" }).catch(() => {});
     }
+    await trace("après clic", { ...snapshot(), alertes: problems(), nouveau: [...new Set(visibleLines().filter((l) => !before.has(l)))].join(" | ").slice(0, 400) });
     // Erreur de prix affichée = rien n'est parti : on peut retaper et recliquer, une seule fois.
     if (priceError() && location.pathname.includes("/items/new")) {
       await retypePrice();

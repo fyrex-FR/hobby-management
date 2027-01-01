@@ -94,6 +94,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "VINTED_TRACE") {
+    traceAdd(_sender.tab?.id, message.step, message.data).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   if (message?.type === "VINTED_AUTO_SEEN") {
     updateSession((s) => (s && s.auto && s.tabId === _sender.tab?.id ? { ...s, seen: message.text } : s))
       .then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
