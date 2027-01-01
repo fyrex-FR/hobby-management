@@ -94,6 +94,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "VINTED_AUTO_SEEN") {
+    updateSession((s) => (s && s.auto && s.tabId === _sender.tab?.id ? { ...s, seen: message.text } : s))
+      .then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   if (message?.type === "VINTED_AUTO_REJECTED") {
     autoRejected(_sender.tab?.id, message.error).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
     return true;

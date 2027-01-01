@@ -67,7 +67,7 @@ async function autoWatch(session, now) {
   if (session.phase === "linking") return;
   if (session.submittedAt) {
     if (now - session.submittedAt > AUTO_LINK_TIMEOUT_MS) {
-      await autoFinish(session, { state: "check", error: "Annonce envoyée mais pas retrouvée." }, { keepTab: true });
+      await autoFinish(session, { state: "check", error: `Annonce envoyée mais pas retrouvée.${session.seen ? ` Vinted affiche : ${session.seen}` : ""}` }, { keepTab: true });
     }
     return;
   }

@@ -565,6 +565,9 @@
     return null;
   }
 
+  /** Lignes de texte affichées : ce qui apparaît après le clic est le message de Vinted. */
+  const visibleLines = () => (document.body.innerText || "").split("\n").map((l) => l.trim()).filter(Boolean);
+
   async function autoPublish(pending, checks) {
     await delay(2000); // laisse Vinted finir d'enregistrer les photos
     // Bug Vinted : le prix tapé au remplissage s'affiche mais n'est pas retenu. On le retape une fois tout chargé.
@@ -593,8 +596,14 @@
     // Le service worker note le départ AVANT le clic : en cas de doute ensuite, la carte n'est jamais republiée.
     const go = await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SUBMITTING" }).catch(() => null);
     if (!go?.ok) return;
+    const before = new Set(visibleLines());
     buttons[0].click();
     await delay(5000);
+    // Resté sur le formulaire : on note ce que Vinted affiche, pour le rapporter si l'annonce n'existe pas.
+    if (location.pathname.includes("/items/new")) {
+      const seen = [...new Set(visibleLines().filter((l) => !before.has(l)))].join(" | ").slice(0, 200);
+      await chrome.runtime.sendMessage({ type: "VINTED_AUTO_SEEN", text: seen || "rien de nouveau, formulaire toujours affiché" }).catch(() => {});
+    }
     // Erreur de prix affichée = rien n'est parti : on peut retaper et recliquer, une seule fois.
     if (priceError() && location.pathname.includes("/items/new")) {
       await retypePrice();
