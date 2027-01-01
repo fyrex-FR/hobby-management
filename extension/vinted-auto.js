@@ -28,8 +28,10 @@ async function autoTick(now = new Date()) {
     const session = await vintedSession();
     if (session?.auto) { await autoWatch(session, now.getTime()); return; }
     // Une publication à la main est en cours dans le panneau : on ne la dérange pas.
-    if (session && ["filling", "linking"].includes(session.phase)) return;
-    if (session?.phase === "awaiting_publish" && now.getTime() - (session.filledAt || 0) < 15 * 60 * 1000) return;
+    // Un remplissage abandonné (onglet fermé, ou plus de 15 min) ne doit pas bloquer la publication pour toujours.
+    if (session && ["filling", "linking", "awaiting_publish"].includes(session.phase)
+      && now.getTime() - (session.filledAt || session.startedAt || 0) < 15 * 60 * 1000
+      && await chrome.tabs.get(session.tabId).catch(() => null)) return;
     if (!(await chrome.storage.local.get("scout_token")).scout_token) return;
     // En journée, un simple signe de vie toutes les 10 minutes (affiché dans l'app).
     const hour = parisHour(now);

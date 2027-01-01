@@ -173,7 +173,7 @@ async function startFill({ cardId, player, prevStatus, draft }) {
   let tab = active && /^https:\/\/(?:www\.)?vinted\.fr\//.test(active.url || "") ? active : null;
   if (!tab) tab = await chrome.tabs.create({ url: "about:blank", active: true });
   await chrome.storage.session.set({
-    vintedSession: { tabId: tab.id, cardId, player, price: draft.price ?? null, prevStatus, draft: { ...draft, cardId }, phase: "filling", lastUrl: VINTED_NEW_URL, filledAt: null, submittedAt: null, leftFormAt: null },
+    vintedSession: { tabId: tab.id, cardId, player, price: draft.price ?? null, prevStatus, draft: { ...draft, cardId }, phase: "filling", startedAt: Date.now(), lastUrl: VINTED_NEW_URL, filledAt: null, submittedAt: null, leftFormAt: null },
   });
   if (CVVinted.isNewItemUrl(tab.url)) await chrome.tabs.reload(tab.id);
   else await chrome.tabs.update(tab.id, { url: VINTED_NEW_URL, active: true });
