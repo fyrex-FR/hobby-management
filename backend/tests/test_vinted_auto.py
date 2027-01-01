@@ -131,15 +131,12 @@ class VintedAutoTest(unittest.TestCase):
             self.assertEqual(put([{"hour": 18, "count": 4}, {"hour": 14, "count": 5}]), 200)
         save.assert_called_once_with(USER, {"daily_max": 9, "start_hour": 14, "slots": [{"hour": 14, "count": 5}, {"hour": 18, "count": 4}]})
 
-    def test_extra_photo_comes_from_ebay_setting(self):
-        url = "https://images.cardvaults.app/u/extra.jpg"
-        self.db["ebay_seller_settings"] = [{"user_id": USER, "extra_image_url": url}]
+    def test_extra_photo_is_only_the_one_uploaded(self):
+        url = "https://images.cardvaults.app/u/vinted-extra.jpg"
+        self.db["ebay_seller_settings"] = [{"user_id": USER, "extra_image_url": "https://images.cardvaults.app/u/ebay.jpg"}]
+        self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "extra_image_url": url}]
         self.assertEqual(asyncio.run(extension.extra_image_url(USER)), url)
-        self.db["vinted_auto_settings"] = [{"user_id": USER, "extra_image_url": ""}]
-        self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
-        self.db["vinted_auto_settings"] = []
-        self.db["ebay_seller_settings"] = []
-        self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
 
     def test_claim_records_scout_version(self):
         self.db["vinted_auto_settings"] = [{"user_id": USER}]

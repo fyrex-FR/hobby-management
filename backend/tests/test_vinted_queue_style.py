@@ -12,4 +12,4 @@ class QueueStyleTest(unittest.TestCase):
         rest = mock.AsyncMock(side_effect=lambda method, table, **kw: cards if table == "cards" else [])
         with mock.patch.object(extension, "_rest", rest):
             out = asyncio.run(extension.vinted_queue({"sub": "u"}))
-        self.assertEqual((len(out), rest.await_count), (50, 4))
+        self.assertEqual((len(out), rest.await_count), (50, 3))
