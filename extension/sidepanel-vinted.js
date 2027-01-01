@@ -260,7 +260,7 @@
     v.currentId = card.id; v.phase = "preparing"; render();
     setStatus("Préparation des photos…");
     try {
-      const sources = [card.image_front_url, card.image_back_url].filter(Boolean);
+      const sources = [card.image_front_url, card.image_back_url, card.extra_image_url].filter(Boolean);
       const photos = await Promise.all(sources.map(toDataUrl));
       if (photos[0]) photos[0] = await withBadge(photos[0], card.numbered);
       v.phase = "filling"; render();

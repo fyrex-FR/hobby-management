@@ -352,6 +352,13 @@ async def attach_vinted_listing(
     return {"card_id": card_id, "vinted_url": body.url, "status": status}
 
 
+async def extra_image_url(user_id: str) -> Optional[str]:
+    """La photo « vendeur » réglée pour eBay, reprise en 3e photo sur Vinted."""
+    rows = await _rest("GET", "ebay_seller_settings", params={
+        "user_id": f"eq.{user_id}", "select": "extra_image_url", "limit": "1"})
+    return (rows[0].get("extra_image_url") if rows else None) or None
+
+
 async def _draft_style(user_id: str) -> dict:
     rows = await _rest("GET", "vinted_auto_settings", params={
         "user_id": f"eq.{user_id}", "select": "description_template,hashtag_prefix", "limit": "1"})
@@ -381,6 +388,7 @@ async def vinted_queue(user: dict = Depends(current_extension_user)):
         "limit": "1000",
     }) or []
     style = await _draft_style(user["sub"])  # une seule lecture, pas une par carte
+    extra = await extra_image_url(user["sub"])
     out = []
     for card in rows:
         price = listing_price(card)
@@ -395,6 +403,7 @@ async def vinted_queue(user: dict = Depends(current_extension_user)):
             "numbered": card.get("numbered"),
             "image_front_url": card.get("image_front_url"),
             "image_back_url": card.get("image_back_url"),
+            "extra_image_url": extra,
             "price": price if price and price > 0 else None,
             "draft": build_draft(card, **style),
             "ebay_query": ebay_sold_query(card),

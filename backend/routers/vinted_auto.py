@@ -343,6 +343,7 @@ async def claim(user: dict = Depends(current_extension_user)):
         "item_id": result["item_id"], "card_id": card["id"], "player": card.get("player"),
         "status": card["status"], "numbered": card.get("numbered"),
         "image_front_url": card.get("image_front_url"), "image_back_url": card.get("image_back_url"),
+        "extra_image_url": await extension.extra_image_url(user["sub"]),
         "draft": build_draft(card, **await draft_style(user["sub"])),
     }}
 

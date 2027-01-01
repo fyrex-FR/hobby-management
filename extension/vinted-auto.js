@@ -124,7 +124,7 @@ async function autoReport(itemId, result) {
 /* ---------- Photos (le service worker n'a pas de page : OffscreenCanvas) ---------- */
 
 async function autoPhotos(job) {
-  const urls = [job.image_front_url, job.image_back_url].filter(Boolean);
+  const urls = [job.image_front_url, job.image_back_url, job.extra_image_url].filter(Boolean);
   return Promise.all(urls.map((url, i) => autoPhoto(url, i === 0 ? CVVinted.numberedBadge(job.numbered) : "")));
 }
 

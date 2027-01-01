@@ -41,7 +41,7 @@ class VintedAutoTest(unittest.TestCase):
         async def fake_rest(method, table, *, params=None, json=None, prefer=None):
             if table.startswith("rpc/"):
                 return self.claim
-            rows = self.db[table]
+            rows = self.db.setdefault(table, [])
             if method == "POST":
                 new = json if isinstance(json, list) else [json]
                 if table == "vinted_auto_settings":
@@ -130,6 +130,13 @@ class VintedAutoTest(unittest.TestCase):
         with mock.patch.object(vinted_auto, "_save_settings", mock.AsyncMock(return_value={})) as save:
             self.assertEqual(put([{"hour": 18, "count": 4}, {"hour": 14, "count": 5}]), 200)
         save.assert_called_once_with(USER, {"daily_max": 9, "start_hour": 14, "slots": [{"hour": 14, "count": 5}, {"hour": 18, "count": 4}]})
+
+    def test_extra_photo_comes_from_ebay_setting(self):
+        url = "https://images.cardvaults.app/u/extra.jpg"
+        self.db["ebay_seller_settings"] = [{"user_id": USER, "extra_image_url": url}]
+        self.assertEqual(asyncio.run(extension.extra_image_url(USER)), url)
+        self.db["ebay_seller_settings"] = []
+        self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
 
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
