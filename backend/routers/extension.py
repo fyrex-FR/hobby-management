@@ -339,6 +339,14 @@ async def attach_vinted_listing(
     })
     if not rows:
         raise HTTPException(status_code=404, detail="Carte introuvable")
+    # Une annonce ne vaut que pour une carte. Scout relit alors le profil et trouve la nouvelle.
+    listing = re.search(r"/items/(\d+)", body.url or "")
+    if listing:
+        others = await _rest("GET", "cards", params={
+            "user_id": f"eq.{user['sub']}", "id": f"neq.{card_id}",
+            "vinted_url": f"like.*/items/{listing[1]}*", "select": "vinted_url"}) or []
+        if any(re.search(rf"/items/{listing[1]}(?!\d)", o.get("vinted_url") or "") for o in others):
+            raise HTTPException(status_code=409, detail="Cette annonce est déjà associée à une autre carte")
     status = "a_vendre" if body.url else (body.restore_status or "a_vendre")
     updated = await _rest(
         "PATCH",
