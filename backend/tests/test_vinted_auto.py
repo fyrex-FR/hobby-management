@@ -135,6 +135,9 @@ class VintedAutoTest(unittest.TestCase):
         url = "https://images.cardvaults.app/u/extra.jpg"
         self.db["ebay_seller_settings"] = [{"user_id": USER, "extra_image_url": url}]
         self.assertEqual(asyncio.run(extension.extra_image_url(USER)), url)
+        self.db["vinted_auto_settings"] = [{"user_id": USER, "extra_image_url": ""}]
+        self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
+        self.db["vinted_auto_settings"] = []
         self.db["ebay_seller_settings"] = []
         self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
 

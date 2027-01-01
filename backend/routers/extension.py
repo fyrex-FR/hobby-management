@@ -353,7 +353,11 @@ async def attach_vinted_listing(
 
 
 async def extra_image_url(user_id: str) -> Optional[str]:
-    """La photo « vendeur » réglée pour eBay, reprise en 3e photo sur Vinted."""
+    """3e photo des annonces : celle choisie pour Vinted, sinon la photo vendeur d'eBay."""
+    own = await _rest("GET", "vinted_auto_settings", params={
+        "user_id": f"eq.{user_id}", "select": "extra_image_url", "limit": "1"})
+    if own and own[0].get("extra_image_url") is not None:
+        return own[0]["extra_image_url"] or None  # texte vide : il n'en veut pas
     rows = await _rest("GET", "ebay_seller_settings", params={
         "user_id": f"eq.{user_id}", "select": "extra_image_url", "limit": "1"})
     return (rows[0].get("extra_image_url") if rows else None) or None

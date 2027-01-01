@@ -13,7 +13,7 @@ from uuid import UUID
 import httpx
 import pathlib
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, File, UploadFile
 from PIL import Image, ImageOps
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from services.vinted_draft import build_draft, listing_price
 from . import extension
 from .admin import ADMIN_EMAIL
+from . import upload
 from .auth import current_user
 from .upload import R2_PUBLIC_URL
 from .extension import VINTED_QUEUE_FIELDS, _iso, _now, canonical_vinted_url, current_extension_user
@@ -83,6 +84,34 @@ SCOUT_ZIP = pathlib.Path(__file__).resolve().parent.parent / "assets" / "scout.z
 async def download_scout(user: dict = Depends(require_soir)):
     """L'extension à installer, pour les seuls comptes qui ont accès à la page."""
     return FileResponse(SCOUT_ZIP, media_type="application/zip", filename="scout.zip")
+
+
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
+
+
+@router.get("/vinted-auto/photo")
+async def get_photo(user: dict = Depends(require_soir)):
+    return {"url": await extension.extra_image_url(user["sub"])}
+
+
+@router.post("/vinted-auto/photo")
+async def set_photo(file: UploadFile = File(...), user: dict = Depends(require_soir)):
+    if (file.content_type or "").lower() != "image/jpeg":
+        raise HTTPException(status_code=415, detail="Format accepté : JPEG")
+    content = await file.read()
+    if not content or len(content) > PHOTO_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Image vide ou trop lourde (8 Mo maximum)")
+    key = f"{user['sub']}/vinted-extra.jpg"
+    upload._get_s3().put_object(Bucket=upload.R2_BUCKET_NAME, Key=key, Body=content, ContentType="image/jpeg")
+    url = f"{upload.R2_PUBLIC_URL}/{key}?v={int(_now().timestamp())}"
+    await _save_settings(user["sub"], {"extra_image_url": url})
+    return {"url": url}
+
+
+@router.delete("/vinted-auto/photo")
+async def remove_photo(user: dict = Depends(require_soir)):
+    await _save_settings(user["sub"], {"extra_image_url": ""})
+    return {"url": None}
 
 
 class DescriptionUpdate(BaseModel):

@@ -7,6 +7,7 @@ import './soir.css';
 import { Checks } from './Checks';
 import { Description } from './Description';
 import { Pace } from './Pace';
+import { Photo } from './Photo';
 import { ScoutDownload } from './ScoutDownload';
 import { TeamPicker } from './TeamPicker';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
@@ -119,6 +120,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
       <Checks />
       <Pace settings={queue.settings} />
       <Description />
+      <Photo />
       {queue.settings.allowed && <ScoutDownload />}
 
       <div ref={scroller} className="soir-scroll">
