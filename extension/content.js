@@ -305,7 +305,7 @@
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const extension = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
-    const filename = `${index + 1}_${baseName}_${index === 0 ? "front" : "back"}.${extension}`;
+    const filename = `${index + 1}_${baseName}_${["front", "back"][index] || "extra"}.${extension}`;
     return { filename, blob: new Blob([bytes], { type: mime }) };
   }
 
@@ -392,7 +392,7 @@
 
     try {
       const baseName = sanitizeFilenamePart(title);
-      const files = photos.slice(0, 2).map((dataUrl, i) => {
+      const files = photos.map((dataUrl, i) => {
         const { blob, filename } = dataUrlToFile(dataUrl, i, baseName);
         return new File([blob], filename, { type: blob.type, lastModified: Date.now() });
       });
