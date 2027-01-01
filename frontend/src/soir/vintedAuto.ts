@@ -19,6 +19,7 @@ export interface AutoSettings {
   daily_limit: number;
   slots?: { hour: number; count: number }[] | null;
   allowed?: boolean;
+  scout_version?: string | null;
   paused_reason: string | null;
   last_seen_at: string | null;
 }
@@ -27,6 +28,7 @@ export interface AutoQueue {
   settings: AutoSettings;
   items: AutoItem[];
   published: AutoItem[];
+  scout_latest?: string;
 }
 
 /** Carte allégée, avec le texte exact de l'annonce écrit par le serveur. */
@@ -157,4 +159,11 @@ function longDay(key: string): string {
 export function soldUrl(...parts: (string | null | undefined)[]): string {
   const words = parts.map((p) => (p ?? '').trim().replace(/^\d+\//, '/')).filter((p) => p && p !== 'Base');
   return `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words.join(' '), LH_Sold: '1', LH_Complete: '1' })}`;
+}
+
+/** Scout s'est déjà connecté mais n'est pas la dernière version (les anciennes n'en annoncent aucune). */
+export function scoutOutdated(queue: AutoQueue): boolean {
+  const { last_seen_at, scout_version } = queue.settings;
+  if (!queue.scout_latest || !last_seen_at) return false;
+  return !scout_version || scout_version.localeCompare(queue.scout_latest, undefined, { numeric: true }) < 0;
 }

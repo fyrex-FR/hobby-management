@@ -8,10 +8,10 @@ import { Checks } from './Checks';
 import { Description } from './Description';
 import { Pace } from './Pace';
 import { Photo } from './Photo';
-import { ScoutDownload } from './ScoutDownload';
+import { ScoutDownload, ScoutUpdate } from './ScoutDownload';
 import { TeamPicker } from './TeamPicker';
 import { useAdd, useClear, useMove, useQueue, useRemove, useRemoveCards, useSaveCard, useSoirCards, useSwitch } from './useSoir';
-import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl } from './vintedAuto';
+import { filterCards, groupByTeam, horizon, isTrial, listingUrl, macOnline, planEvenings, type AutoItem, type AutoQueue, type SoirCard, type Sort, soldUrl, scoutOutdated } from './vintedAuto';
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const cartes = (n: number) => `${n} carte${n > 1 ? 's' : ''}`;
@@ -117,6 +117,7 @@ function Soir({ queue, cards }: { queue: AutoQueue; cards: SoirCard[] }) {
   return (
     <div className="soir" data-paused={!queue.settings.enabled}>
       <Header queue={queue} evenings={evenings} problems={problems.length} byId={byId} onOpen={() => setShowQueue(true)} />
+      {scoutOutdated(queue) && <ScoutUpdate latest={queue.scout_latest!} />}
       <Checks />
       <Pace settings={queue.settings} />
       <Description />

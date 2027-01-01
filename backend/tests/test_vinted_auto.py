@@ -141,6 +141,13 @@ class VintedAutoTest(unittest.TestCase):
         self.db["ebay_seller_settings"] = []
         self.assertIsNone(asyncio.run(extension.extra_image_url(USER)))
 
+    def test_claim_records_scout_version(self):
+        self.db["vinted_auto_settings"] = [{"user_id": USER}]
+        with mock.patch.object(extension, "_rest", mock.AsyncMock(side_effect=[[], {"state": "empty"}])) as rest:
+            asyncio.run(vinted_auto.claim(v="2.14.6", user={"sub": USER}))
+        self.assertEqual(rest.await_args_list[0].kwargs["json"], {"scout_version": "2.14.6"})
+        self.assertRegex(vinted_auto.latest_scout(), r"^\d+\.\d+\.\d+$")
+
     def test_only_publishable_cards_enter_once(self):
         ids = [C1, C2, C3, C4]
         self.assertEqual(self.http.post("/api/vinted-auto/items", json={"card_ids": ids}).json(), {"added": 1, "skipped": 3})

@@ -11,6 +11,9 @@ from typing import Literal, Optional
 from uuid import UUID
 
 import httpx
+import json
+import re
+import zipfile
 import pathlib
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, File, UploadFile
@@ -32,7 +35,7 @@ router = APIRouter(tags=["vinted-auto"])
 CHUNK = 100
 ACTIVE = "in.(queued,publishing,check,failed)"
 DEFAULTS = {"enabled": False, "daily_max": 10, "start_hour": 19, "paused_reason": None, "last_seen_at": None,
-            "description_template": None, "hashtag_prefix": None, "daily_limit": 10, "allowed": False, "slots": None}
+            "description_template": None, "hashtag_prefix": None, "daily_limit": 10, "allowed": False, "scout_version": None, "slots": None}
 # Deux annonces ratées le même soir : le formulaire Vinted a sans doute changé, on arrête.
 MAX_FAILURES = 2
 
@@ -114,6 +117,11 @@ async def remove_photo(user: dict = Depends(require_soir)):
     return {"url": None}
 
 
+def latest_scout() -> str:
+    with zipfile.ZipFile(SCOUT_ZIP) as z:
+        return json.loads(z.read("scout/manifest.json"))["version"]
+
+
 class DescriptionUpdate(BaseModel):
     template: str = Field(max_length=1500)
 
@@ -141,7 +149,8 @@ async def get_queue(user: dict = Depends(require_soir)):
         "user_id": f"eq.{user['sub']}", "status": ACTIVE, "select": fields, "order": "position.asc,created_at.asc"})
     published = await extension._rest("GET", "vinted_auto_items", params={
         "user_id": f"eq.{user['sub']}", "status": "eq.published", "select": fields, "order": "finished_at.desc", "limit": "100"})
-    return {"settings": await _settings(user["sub"]), "items": active or [], "published": published or []}
+    return {"settings": await _settings(user["sub"]), "items": active or [], "published": published or [],
+            "scout_latest": latest_scout()}
 
 
 @router.get("/vinted-auto/cards")
@@ -359,7 +368,9 @@ async def update_settings(body: SettingsUpdate, user: dict = Depends(require_soi
 # ── Côté extension ──────────────────────────────────────────────────────────
 
 @router.post("/extension/vinted-auto/claim")
-async def claim(user: dict = Depends(current_extension_user)):
+async def claim(v: Optional[str] = None, user: dict = Depends(current_extension_user)):
+    if v and re.fullmatch(r"[0-9.]{1,20}", v):
+        await extension._rest("PATCH", "vinted_auto_settings", params={"user_id": f"eq.{user['sub']}"}, json={"scout_version": v})
     result = await extension._rest("POST", "rpc/vinted_auto_claim", json={"p_user_id": user["sub"]})
     if result.get("state") != "job":
         return {"state": result.get("state"), "job": None}

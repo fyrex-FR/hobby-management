@@ -1,3 +1,4 @@
+import { scoutOutdated } from './vintedAuto';
 import { soldUrl } from './vintedAuto';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
@@ -92,5 +93,13 @@ describe('soldUrl', () => {
     const url = new URL(soldUrl('2023-24', 'Hoops', 'Devin Booker', 'Base', '96/149', null));
     expect(url.searchParams.get('_nkw')).toBe('2023-24 Hoops Devin Booker /149');
     expect(url.searchParams.get('LH_Sold')).toBe('1');
+  });
+});
+
+describe('scoutOutdated', () => {
+  const at = (scout_version: string | null, last_seen_at: string | null = '2027-01-01') =>
+    scoutOutdated({ settings: { scout_version, last_seen_at }, scout_latest: '2.14.10' } as never);
+  it('compare les versions nombre par nombre', () => {
+    expect([at('2.14.9'), at('2.14.10'), at(null), at(null, null)]).toEqual([true, false, true, false]);
   });
 });
